@@ -449,11 +449,10 @@ async function activerNotifs(silencieux) {
       localStorage.setItem("ead_push", jeton);
     }
     if (!A.ecoutePush) {
-      // Appli ouverte : Firebase n'affiche rien tout seul, on montre quand même la notification système.
+      // Appli ouverte : Firebase n'affiche rien tout seul, l'appli montre l'alerte elle-même.
       messaging.onMessage(p => {
         const n = p.notification || {};
-        reg.showNotification(n.title || "EAD Backstage", { body: n.body || "", icon: "icons/icon-192.png", tag: (n.title || "") + (n.body || "") })
-          .catch(() => toast((n.title || "") + (n.body ? " · " + n.body : "")));
+        alerteEnDirect(n.title || "EAD Backstage", n.body || "");
         rafraichir();
       });
       A.ecoutePush = true;
@@ -468,7 +467,50 @@ async function activerNotifs(silencieux) {
   }
 }
 
+// Alerte affichée en haut de l'écran quand une notification arrive appli ouverte ; reste jusqu'au « OK ».
+function alerteEnDirect(titre, corps) {
+  let pile = document.getElementById("alertes");
+  if (!pile) {
+    pile = document.createElement("div");
+    pile.id = "alertes";
+    document.body.appendChild(pile);
+  }
+  const el = document.createElement("div");
+  el.className = "alerte";
+  el.innerHTML = `<div class="txt"><b>${esc(titre)}</b>${corps ? `<span>${esc(corps)}</span>` : ""}</div>
+    <button class="bouton" data-alerte-ok>OK</button>`;
+  pile.prepend(el);
+  while (pile.children.length > 3) pile.lastChild.remove();
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  bip();
+}
+
+// Le navigateur n'autorise le son qu'après un premier geste : le contexte audio est débloqué au premier toucher.
+function debloquerSon() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!A.audio) A.audio = new Ctx();
+  if (A.audio.state === "suspended") A.audio.resume().catch(() => {});
+}
+
+function bip() {
+  if (!A.audio || A.audio.state !== "running") return;
+  const t = A.audio.currentTime;
+  [0, 0.18].forEach(decalage => {
+    const o = A.audio.createOscillator();
+    const g = A.audio.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.2, t + decalage);
+    g.gain.exponentialRampToValueAtTime(0.001, t + decalage + 0.15);
+    o.connect(g).connect(A.audio.destination);
+    o.start(t + decalage);
+    o.stop(t + decalage + 0.15);
+  });
+}
+
 // ---------- Événements ----------
+
+document.addEventListener("pointerdown", debloquerSon, { passive: true });
 
 document.addEventListener("click", e => {
   const onglet = e.target.closest("[data-onglet]");
@@ -486,6 +528,8 @@ document.addEventListener("click", e => {
   if (service) { changerService(service.dataset.service === "1"); return; }
   const pause = e.target.closest("[data-pause]");
   if (pause) { ecrire("geoPause", { pause: pause.dataset.pause === "1" }, pause.dataset.pause === "1" ? "En pause ☕" : "De retour 🟢"); return; }
+  const alerteOk = e.target.closest("[data-alerte-ok]");
+  if (alerteOk) { alerteOk.closest(".alerte").remove(); return; }
   const conduite = e.target.closest("[data-conduite]");
   if (conduite) { if (conduite.dataset.conduite === "1") ouvrirConduite(); else fermerConduite(); return; }
   if (e.target.closest("#conduite")) garderEcranAllume();

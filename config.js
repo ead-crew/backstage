@@ -1,7 +1,7 @@
 // Configuration de l'appli. Tout ici est public (le dépôt GitHub Pages est public) : aucun mot de passe ni clé privée.
 self.APP_CONFIG = {
   // URL du déploiement Apps Script « Application Web » (exécuter en tant que Moi, accès Tout le monde)
-  API_URL: "https://script.google.com/macros/s/REMPLACER_PAR_ID_DU_DEPLOIEMENT/exec",
+  API_URL: "https://script.google.com/macros/s/AKfycbx5ig3qQzwPtw7ryKB0H-DxiHWR0QTR3nfyvYiVPjmk1b4TouiT4ucNA8wALrRYjday/exec",
 
   FESTIVAL: "EAD 2027",
   POLL_SECONDES: 15,

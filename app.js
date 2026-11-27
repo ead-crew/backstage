@@ -163,6 +163,7 @@ function seDeconnecter(expiree) {
   clearInterval(A.minuteur);
   clearInterval(GEO.minuteur);
   GEO.minuteur = null;
+  fermerConduite();
   if (window.Dispatch) Dispatch.fermer();
   if (window.Carte) Carte.fermer();
   afficherConnexion(expiree ? "Session expirée, reconnecte-toi." : "");
@@ -205,6 +206,7 @@ function rendre() {
   else if (A.onglet === "carte") Carte.rendre($("#vue"));
   else if (A.onglet === "dispatch") Dispatch.rendre($("#vue"), A.donnees, A.presence || []);
   else rendreMoi();
+  rendreConduite();
 }
 
 // ---------- Écran runner ----------
@@ -256,9 +258,9 @@ async function changerStatut(key, statut) {
   const avant = r.statut;
   r.statut = statut;
   rendre();
-  envoyerPosition();
   const res = await ecrire("statut", { key: r.key, artistes: r.artistes, statut });
   if (!res.ok) r.statut = avant;
+  envoyerPosition();
 }
 
 // ---------- Service et position du runner ----------
@@ -278,29 +280,96 @@ function barreService() {
     return `<div class="service hors"><div class="txt"><b>Hors service</b><small>Ta position n'est pas partagée.</small></div>
       <button class="bouton" data-service="1">▶️ Commencer mon service</button></div>`;
   }
-  const pos = GEO.erreur ? "⚠️ " + GEO.erreur : GEO.dernier ? "📍 Position envoyée à " + heureCourte(new Date(GEO.dernier)) : "📍 Recherche de ta position…";
-  return `<div class="service ${e.pause ? "pause" : "on"}"><div class="txt"><b>${e.pause ? "☕ En pause" : "🟢 En service"}</b><small>${esc(pos)}</small></div>
-    <div class="ligne"><button class="bouton gris" data-pause="${e.pause ? "0" : "1"}">${e.pause ? "▶️ Reprendre" : "☕ Pause"}</button>
+  return `<div class="service ${e.pause ? "pause" : "on"}"><div class="txt"><b>${e.pause ? "☕ En pause" : "🟢 En service"}</b><small>${esc(textePosition())}</small></div>
+    <div class="ligne">${e.pause ? "" : `<button class="bouton" data-conduite="1">🚗 Conduite</button>`}
+    <button class="bouton gris" data-pause="${e.pause ? "0" : "1"}">${e.pause ? "▶️ Reprendre" : "☕ Pause"}</button>
     <button class="bouton rouge" data-service="0">⏹ Fin</button></div></div>`;
 }
 
+function textePosition() {
+  return GEO.erreur ? "⚠️ " + GEO.erreur : GEO.dernier ? "📍 Position envoyée à " + heureCourte(new Date(GEO.dernier)) : "📍 Recherche de ta position…";
+}
+
 function majBarreService() {
-  const b = document.querySelector(".service");
+  const b = document.querySelector("#vue .service");
   if (b) b.outerHTML = barreService();
+  rendreConduite();
 }
 
 function envoyerPosition() {
   if (!monEtat().service || !("geolocation" in navigator) || document.visibilityState !== "visible") return;
-  navigator.geolocation.getCurrentPosition(p => {
-    api("geoPosition", { lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy }).then(res => {
-      GEO.erreur = res.ok ? "" : res.message;
-      if (res.ok) GEO.dernier = Date.now();
-      majBarreService();
-    }).catch(() => {});
-  }, err => {
-    GEO.erreur = err.code === 1 ? "Localisation refusée : autorise-la pour l'appli dans les réglages du téléphone." : "Position introuvable pour l'instant.";
+  navigator.geolocation.getCurrentPosition(transmettrePosition, erreurPosition,
+    { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+}
+
+function transmettrePosition(p) {
+  api("geoPosition", { lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy }).then(res => {
+    GEO.erreur = res.ok ? "" : res.message;
+    if (res.ok) GEO.dernier = Date.now();
     majBarreService();
-  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
+  }).catch(() => {});
+}
+
+function erreurPosition(err) {
+  GEO.erreur = err.code === 1 ? "Localisation refusée : autorise-la pour l'appli dans les réglages du téléphone." : "Position introuvable pour l'instant.";
+  majBarreService();
+}
+
+// ---------- Mode conduite : téléphone sur support, écran allumé, position suivie en continu ----------
+
+const CONDUITE = { ouvert: false, verrou: null, suivi: null, dernierEnvoi: 0 };
+
+async function garderEcranAllume() {
+  if (!CONDUITE.ouvert || CONDUITE.verrou || document.visibilityState !== "visible" || !("wakeLock" in navigator)) return;
+  try {
+    CONDUITE.verrou = await navigator.wakeLock.request("screen");
+    CONDUITE.verrou.addEventListener("release", () => { CONDUITE.verrou = null; rendreConduite(); });
+  } catch (err) {
+    CONDUITE.verrou = null;
+  }
+  rendreConduite();
+}
+
+function ouvrirConduite() {
+  CONDUITE.ouvert = true;
+  CONDUITE.dernierEnvoi = 0;
+  garderEcranAllume();
+  if ("geolocation" in navigator && CONDUITE.suivi === null) {
+    CONDUITE.suivi = navigator.geolocation.watchPosition(p => {
+      if (Date.now() - CONDUITE.dernierEnvoi < (A.donnees.geoConduiteSecondes || 45) * 1000) return;
+      CONDUITE.dernierEnvoi = Date.now();
+      transmettrePosition(p);
+    }, erreurPosition, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  }
+  rendreConduite();
+}
+
+function fermerConduite() {
+  CONDUITE.ouvert = false;
+  if (CONDUITE.suivi !== null) navigator.geolocation.clearWatch(CONDUITE.suivi);
+  CONDUITE.suivi = null;
+  if (CONDUITE.verrou) CONDUITE.verrou.release().catch(() => {});
+  CONDUITE.verrou = null;
+  const el = document.getElementById("conduite");
+  if (el) el.remove();
+}
+
+function rendreConduite() {
+  if (!CONDUITE.ouvert) return;
+  const e = monEtat();
+  if (!e.service || e.pause) { fermerConduite(); return; }
+  let el = document.getElementById("conduite");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "conduite";
+    document.body.appendChild(el);
+  }
+  const runs = A.donnees.runs.filter(r => r.runner === A.moi.runner && r.statut !== "Terminé" && r.statut !== "Run annulé").sort(parDebut);
+  const ecran = !("wakeLock" in navigator) ? "⚠️ Ce téléphone ne peut pas garder l'écran allumé tout seul : désactive la mise en veille automatique."
+    : CONDUITE.verrou ? "🔆 L'écran reste allumé." : "Touche l'écran pour le garder allumé.";
+  el.innerHTML = `<div class="conduite-tete"><b>🚗 Mode conduite</b><button class="bouton gris" data-conduite="0">Quitter</button></div>
+    <div class="conduite-etat"><small>${esc(ecran)}</small><small>${esc(textePosition())}</small></div>
+    ${runs.length ? carteRunner(runs[0], true) : `<div class="vide">Aucun run en cours.</div>`}`;
 }
 
 function suivrePosition() {
@@ -326,9 +395,11 @@ function etatNotifs() {
   if (!CFG.FIREBASE || !CFG.FIREBASE.apiKey) return "Les notifications ne sont pas encore configurées pour l'appli.";
   if (estIOS() && !estInstallee()) return "Sur iPhone, ajoute d'abord l'appli à l'écran d'accueil (bouton Partager ⬆️ puis « Sur l'écran d'accueil »), puis ouvre-la depuis l'icône.";
   if (!("Notification" in window) || !("serviceWorker" in navigator)) return "Ce navigateur ne gère pas les notifications.";
-  if (Notification.permission === "granted") return localStorage.getItem("ead_push") ? "✅ Notifications activées sur cet appareil." : "Autorisées, enregistrement en cours…";
+  if (Notification.permission === "granted" && localStorage.getItem("ead_push")) return "✅ Notifications activées sur cet appareil.";
   if (Notification.permission === "denied") return "❌ Notifications bloquées : réautorise-les dans les réglages du téléphone pour cette appli.";
-  return "Notifications pas encore activées sur cet appareil.";
+  const erreur = localStorage.getItem("ead_push_erreur");
+  if (erreur) return "⚠️ Dernier essai d'activation : " + erreur;
+  return "Notifications pas encore activées sur cet appareil : appuie sur « Activer ».";
 }
 
 function rendreMoi() {
@@ -345,8 +416,9 @@ function rendreMoi() {
       <div class="info">${esc(CFG.FESTIVAL)}</div></div>`;
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   $("#mTester").onclick = async () => {
+    if (!localStorage.getItem("ead_push") && !(await activerNotifs(false))) { rendreMoi(); return; }
     const res = await api("testPush").catch(err => ({ ok: false, message: err.message }));
-    toast(res.message || (res.ok ? "Envoyée" : "Échec"), !res.ok);
+    toast(res.ok ? "Envoyée : elle doit apparaître dans quelques secondes." : res.message || "Échec", !res.ok);
   };
   $("#mSortir").onclick = () => seDeconnecter(false);
 }
@@ -377,16 +449,20 @@ async function activerNotifs(silencieux) {
       localStorage.setItem("ead_push", jeton);
     }
     if (!A.ecoutePush) {
+      // Appli ouverte : Firebase n'affiche rien tout seul, on montre quand même la notification système.
       messaging.onMessage(p => {
         const n = p.notification || {};
-        toast((n.title || "") + (n.body ? " · " + n.body : ""));
+        reg.showNotification(n.title || "EAD Backstage", { body: n.body || "", icon: "icons/icon-192.png", tag: (n.title || "") + (n.body || "") })
+          .catch(() => toast((n.title || "") + (n.body ? " · " + n.body : "")));
         rafraichir();
       });
       A.ecoutePush = true;
     }
+    localStorage.removeItem("ead_push_erreur");
     if (!silencieux) toast("Notifications activées 🔔");
     return true;
   } catch (err) {
+    localStorage.setItem("ead_push_erreur", err.message || String(err));
     if (!silencieux) toast("Activation impossible : " + err.message, true);
     return false;
   }
@@ -409,11 +485,15 @@ document.addEventListener("click", e => {
   const service = e.target.closest("[data-service]");
   if (service) { changerService(service.dataset.service === "1"); return; }
   const pause = e.target.closest("[data-pause]");
-  if (pause) ecrire("geoPause", { pause: pause.dataset.pause === "1" }, pause.dataset.pause === "1" ? "En pause ☕" : "De retour 🟢");
+  if (pause) { ecrire("geoPause", { pause: pause.dataset.pause === "1" }, pause.dataset.pause === "1" ? "En pause ☕" : "De retour 🟢"); return; }
+  const conduite = e.target.closest("[data-conduite]");
+  if (conduite) { if (conduite.dataset.conduite === "1") ouvrirConduite(); else fermerConduite(); return; }
+  if (e.target.closest("#conduite")) garderEcranAllume();
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   sonder();
+  garderEcranAllume();
   if (Date.now() - GEO.dernier > 60000) envoyerPosition();
 });
 

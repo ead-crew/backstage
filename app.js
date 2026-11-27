@@ -1,5 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
+const VERSION = "2027.11.27-d";
 const A = {
   jeton: localStorage.getItem("ead_jeton"),
   moi: JSON.parse(localStorage.getItem("ead_moi") || "null"),
@@ -177,7 +178,8 @@ function ongletsVisibles() {
 
 function lancer() {
   $("#racine").innerHTML = `
-    <div class="entete"><span class="titre">🚐 EAD Backstage</span><span id="etat" class="etat">…</span></div>
+    <div class="entete"><span class="titre">🚐 EAD Backstage</span><span id="etat" class="etat">…</span>
+      <button class="recharger" data-recharger="1" title="Recharger l'appli" aria-label="Recharger l'appli">⟳</button></div>
     <main id="vue"></main>
     <nav class="onglets" id="onglets"></nav>`;
   const visibles = ongletsVisibles();
@@ -412,8 +414,10 @@ function rendreMoi() {
     ${installer}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
+    <div class="bloc moi"><b>🛠️ Ça bugge ?</b><div class="info">Recharge l'appli en effaçant les fichiers gardés sur le téléphone (tes runs et ta connexion sont conservés).</div>
+      <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
-      <div class="info">${esc(CFG.FESTIVAL)}</div></div>`;
+      <div class="info">${esc(CFG.FESTIVAL)} · version ${esc(VERSION)}</div></div>`;
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   $("#mTester").onclick = async () => {
     if (!localStorage.getItem("ead_push") && !(await activerNotifs(false))) { rendreMoi(); return; }
@@ -465,6 +469,19 @@ async function activerNotifs(silencieux) {
     if (!silencieux) toast("Activation impossible : " + err.message, true);
     return false;
   }
+}
+
+// Complet : vide le cache du service worker et demande sa mise à jour avant de recharger (connexion et données gardées).
+async function rechargerAppli(complet) {
+  if (complet) {
+    toast("Rechargement complet…");
+    try {
+      if (window.caches) await Promise.all((await caches.keys()).map(k => caches.delete(k)));
+      const reg = "serviceWorker" in navigator && await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    } catch (err) { /* on recharge quand même */ }
+  }
+  location.reload();
 }
 
 // Alerte affichée en haut de l'écran quand une notification arrive appli ouverte ; reste jusqu'au « OK ».
@@ -528,6 +545,8 @@ document.addEventListener("click", e => {
   if (service) { changerService(service.dataset.service === "1"); return; }
   const pause = e.target.closest("[data-pause]");
   if (pause) { ecrire("geoPause", { pause: pause.dataset.pause === "1" }, pause.dataset.pause === "1" ? "En pause ☕" : "De retour 🟢"); return; }
+  const recharge = e.target.closest("[data-recharger]");
+  if (recharge) { rechargerAppli(recharge.dataset.recharger === "complet"); return; }
   const alerteOk = e.target.closest("[data-alerte-ok]");
   if (alerteOk) { alerteOk.closest(".alerte").remove(); return; }
   const conduite = e.target.closest("[data-conduite]");
@@ -543,6 +562,16 @@ document.addEventListener("visibilitychange", () => {
 
 window.App = { api, ecrire, toast, esc, court, jourFestival, parDebut };
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  // Nouvelle version publiée sur GitHub : le nouveau service worker prend la main, on recharge une fois pour l'utiliser.
+  const avaitUnWorker = !!navigator.serviceWorker.controller;
+  let recharge = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!avaitUnWorker || recharge) return;
+    recharge = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+}
 if (A.jeton && A.moi) lancer();
 else afficherConnexion();

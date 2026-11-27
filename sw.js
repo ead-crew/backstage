@@ -1,7 +1,7 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v3";
+const CACHE = "ead-backstage-v5";
 const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "dispatch.js", "loges.js", "carte.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
@@ -25,10 +25,11 @@ self.addEventListener("activate", e => {
 });
 
 // Réseau d'abord (mises à jour visibles tout de suite), cache si pas de réseau. Les appels à Apps Script ne sont jamais mis en cache.
+// « no-cache » : GitHub Pages laisse le navigateur garder ses fichiers 10 min, on redemande toujours s'ils ont changé.
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request)
+  e.respondWith(fetch(e.request, { cache: "no-cache" })
     .then(rep => {
       const copie = rep.clone();
       caches.open(CACHE).then(c => c.put(e.request, copie));

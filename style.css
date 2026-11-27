@@ -11,6 +11,8 @@ a { color: #2f6fed; }
 .entete .titre { font-weight: 700; font-size: 17px; }
 .entete .etat { margin-left: auto; font-size: 12px; opacity: .85; }
 .entete .etat.ko { color: #ff9b9b; opacity: 1; }
+.entete .recharger { flex: none; width: 36px; height: 36px; margin: -6px -8px -6px 0; border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.entete .recharger:active { background: rgba(255,255,255,.15); }
 #vue { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }
 .onglets { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid #d0d4da;
   padding-bottom: env(safe-area-inset-bottom); }

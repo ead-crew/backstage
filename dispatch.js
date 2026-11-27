@@ -1,0 +1,381 @@
+/* Écran Dispatch : une carte par run, zones Arrivées / Départs par artiste, choix du runner, panneau d'édition.
+   Même fonctionnement que Dispatch_Index.html (Apps Script), mais les écritures passent par App.ecrire. */
+const Dispatch = (() => {
+  const S = { jour: "", recherche: "", todo: false, alerte: false, edition: null, menu: null, rendreApres: false };
+  let D = null;
+  let vue = null;
+  const esc = s => App.esc(s);
+  const court = l => App.court(l);
+  const minutes = h => { const m = String(h || "").match(/(\d{1,2})[:hH](\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+  const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+  const runner = nom => (D.runners || []).find(r => r.nom === nom);
+  const estVide = nom => !nom || nom === "TODO";
+  const el = id => document.getElementById(id);
+
+  function trajet(de, vers) {
+    if (!de || !vers) return D.trajetDefaut;
+    if (de === vers) return 0;
+    const t = D.trajets || {};
+    return (t[de] && t[de][vers]) || (t[vers] && t[vers][de]) || D.trajetDefaut;
+  }
+
+  // ---------- Montage et rendu ----------
+
+  function rendre(conteneur, donnees, presence) {
+    D = donnees;
+    if (vue !== conteneur || !el("d-liste")) monter(conteneur);
+    el("d-presence").innerHTML = presence.map(u => `<span>${esc(u)}</span>`).join("");
+    if (S.menu) { S.rendreApres = true; return; }
+    rendreListe();
+    verifierEdition();
+  }
+
+  function monter(conteneur) {
+    vue = conteneur;
+    const jours = [{ cle: "", court: "Tous" }].concat(D.jours);
+    vue.innerHTML = `
+      <div class="d-outils">
+        <div class="jours" id="d-jours">${jours.map(j => `<button data-d-jour="${j.cle}" class="${j.cle === S.jour ? "actif" : ""}">${esc(j.court)}</button>`).join("")}</div>
+        <input id="d-recherche" type="search" placeholder="Artiste ou runner…" value="${esc(S.recherche)}">
+        <label><input type="checkbox" id="d-todo" ${S.todo ? "checked" : ""}> À attribuer</label>
+        <label><input type="checkbox" id="d-alerte" ${S.alerte ? "checked" : ""}> Alertes</label>
+        <button class="bouton" id="d-nouveau">+ Run</button>
+        <div class="presence" id="d-presence"></div>
+      </div>
+      <div id="d-liste"></div>`;
+    el("d-recherche").addEventListener("input", e => { S.recherche = e.target.value; rendreListe(); });
+    el("d-todo").addEventListener("change", e => { S.todo = e.target.checked; rendreListe(); });
+    el("d-alerte").addEventListener("change", e => { S.alerte = e.target.checked; rendreListe(); });
+    el("d-nouveau").addEventListener("click", () => nouveauRun("", "ARR_SITE"));
+    vue.onclick = clicVue;
+    if (!el("d-panneau")) {
+      const p = document.createElement("aside");
+      p.id = "d-panneau";
+      p.className = "panneau";
+      p.hidden = true;
+      document.body.appendChild(p);
+    }
+  }
+
+  function runVisible(r) {
+    if (S.jour && r.jour !== S.jour) return false;
+    if (S.todo && !estVide(r.runner)) return false;
+    if (S.alerte && !r.alertes.some(a => !a.startsWith("Runner à attribuer"))) return false;
+    return true;
+  }
+
+  // Mêmes colonnes que _Dashboard Runs : un run va dans une colonne selon son lieu (aéroport, gare, sinon site/hôtel).
+  const COLONNES_RUNS = [
+    { cle: "ARR_AVION", zone: "arr", titre: "Arrivée aéroport", sens: "Arrivée" },
+    { cle: "ARR_TRAIN", zone: "arr", titre: "Arrivée train", sens: "Arrivée" },
+    { cle: "ARR_SITE", zone: "arr", titre: "Arrivée sur site", sens: "Arrivée" },
+    { cle: "DEP_SITE", zone: "dep", titre: "Départ du site / hôtel", sens: "Départ" },
+    { cle: "DEP_AVION", zone: "dep", titre: "Départ aéroport", sens: "Départ" },
+    { cle: "DEP_TRAIN", zone: "dep", titre: "Départ train", sens: "Départ" }
+  ];
+  const estAeroport = l => /✈|a[ée]roport/i.test(l || "");
+  const estGare = l => /🚄|gare|train/i.test(l || "");
+
+  function colonneDuRun(r) {
+    const lieu = r.zone === "arr" ? r.lieuPu : r.lieuDo;
+    const type = estAeroport(lieu) ? "AVION" : estGare(lieu) ? "TRAIN" : "SITE";
+    return (r.zone === "arr" ? "ARR_" : "DEP_") + type;
+  }
+
+  function jourSuivant(jour) {
+    const i = D.jours.findIndex(j => String(jour).toLowerCase().includes(j.cle));
+    return i !== -1 && D.jours[i + 1] ? D.jours[i + 1].cle : "";
+  }
+
+  function rendreListe() {
+    const q = S.recherche.toLowerCase();
+    const parFiche = {};
+    D.runs.forEach(r => r.artistes.forEach(a => (parFiche[a.sheet] = parFiche[a.sheet] || []).push(r)));
+    const filtreActif = S.todo || S.alerte;
+    let jourCourant = null;
+    const lignes = [];
+
+    D.artistes.forEach(a => {
+      const tous = (parFiche[a.sheet] || []).slice().sort((x, y) => (x.debutMs || 9e15) - (y.debutMs || 9e15) || String(x.pu).localeCompare(String(y.pu)));
+      const duJour = !S.jour || String(a.jourShow).toLowerCase().includes(S.jour) || tous.some(r => r.jour === S.jour);
+      const correspond = !q || a.nom.toLowerCase().includes(q) || tous.some(r => String(r.runner).toLowerCase().includes(q));
+      if (!duJour || !correspond || (filtreActif && !tous.some(runVisible))) return;
+
+      if (a.jourShow !== jourCourant) {
+        jourCourant = a.jourShow;
+        lignes.push(`<tr class="separateur"><td class="col-artiste">${esc(a.jourShow || "Jour ?")}</td><td colspan="17"></td></tr>`);
+      }
+      const parColonne = {};
+      tous.forEach(r => (parColonne[colonneDuRun(r)] = parColonne[colonneDuRun(r)] || []).push(r));
+      const celluleRuns = col => `<td class="col-runs ${col.zone}">${(parColonne[col.cle] || []).map(r => carte(r, a.sheet)).join("")}
+        <button class="ajout" data-ajout="${esc(a.sheet)}" data-colonne="${col.cle}" title="Nouveau run : ${esc(col.titre)}">+</button></td>`;
+      const texte = (t, classe) => `<td class="col-texte ${classe || ""}">${esc(t)}</td>`;
+
+      lignes.push(`<tr>
+        <td class="col-artiste"><b>${esc(a.nom)}</b></td>
+        ${texte(a.stage)}${texte(a.jourShow, "arr")}${texte(court(a.hotel))}
+        ${COLONNES_RUNS.filter(c => c.zone === "arr").map(celluleRuns).join("")}
+        ${texte(jourSuivant(a.jourShow), "dep")}
+        ${COLONNES_RUNS.filter(c => c.zone === "dep").map(celluleRuns).join("")}
+        ${texte(a.contact, "large")}${texte(a.show)}${texte(a.soundcheck)}${texte(a.getIn)}
+        ${texte(a.comRuns, "large")}${texte(a.comLoges, "large")}${texte(a.comAutres, "large")}
+      </tr>`);
+    });
+
+    el("d-liste").innerHTML = lignes.length ? `
+      <div class="d-tableau"><table>
+        <thead>
+          <tr class="groupes">
+            <th class="col-artiste" rowspan="2">Artistes</th><th rowspan="2">Stage</th>
+            <th colspan="5" class="arr">ARRIVÉE</th><th colspan="4" class="dep">DÉPART</th>
+            <th colspan="7">INFOS</th>
+          </tr>
+          <tr>
+            <th class="arr">Jour</th><th>Logement</th>
+            ${COLONNES_RUNS.filter(c => c.zone === "arr").map(c => `<th class="arr">${c.titre.replace("Arrivée ", "")}</th>`).join("")}
+            <th class="dep">Jour</th>
+            ${COLONNES_RUNS.filter(c => c.zone === "dep").map(c => `<th class="dep">${c.titre.replace("Départ ", "")}</th>`).join("")}
+            <th>Contact</th><th>Show</th><th>Soundcheck</th><th>Get in</th><th>Comm. runs</th><th>Comm. loges</th><th>Comm. autres</th>
+          </tr>
+        </thead>
+        <tbody>${lignes.join("")}</tbody>
+      </table></div>` : `<div class="vide">Aucun artiste pour ce filtre.</div>`;
+  }
+
+  function carte(r, sheet) {
+    const info = runner(r.runner);
+    const vide = estVide(r.runner);
+    const alertes = r.alertes.filter(a => !a.startsWith("Runner à attribuer"));
+    const autres = r.artistes.filter(a => a.sheet !== sheet).map(a => a.nom);
+    const enAlerte = alertes.length && r.statut !== "Run annulé";
+    const estompe = (S.todo || S.alerte || S.jour) && !runVisible(r);
+    const classes = ["carte", r.statut === "Run annulé" && "annule", r.statut === "Terminé" && "termine", enAlerte && "alerte", estompe && "estompe"];
+    const bord = !enAlerte && !vide && info ? info.couleur : "";
+    const statut = r.statut && r.statut !== "A faire" ? " · " + r.statut : "";
+    return `<div class="${classes.filter(Boolean).join(" ")}" data-key="${esc(r.key)}" style="${bord ? "border-left-color:" + esc(bord) : ""}">
+      <div class="l heure">${esc(r.jour ? r.jour.slice(0, 3) + " " : "")}${esc(r.pu || "--:--")}${r.do ? ` <small>→ ${esc(r.do)}</small>` : ""}</div>
+      <div class="l">${esc(court(r.lieuPu) || "?")}</div>
+      <div class="l">${esc(court(r.lieuDo) || "?")}</div>
+      <div class="l pax">${r.pax ? esc(r.pax) + "p" : "? p"}${esc(statut)}</div>
+      <button class="pill ${vide ? "vide" : ""}" data-runner="${esc(r.key)}" style="${!vide && info ? "background:" + esc(info.couleur) : "background:#57606a"}">
+        ${vide ? "À attribuer" : esc(r.runner)} ▾</button>
+      ${autres.length ? `<div class="lien">🔗 avec ${esc(autres.join(", "))}</div>` : ""}
+      ${alertes.length ? `<div class="msg">⚠ ${esc(alertes[0])}${alertes.length > 1 ? " (+" + (alertes.length - 1) + ")" : ""}</div>` : ""}
+      ${r.suggestion && vide ? `<div class="lien" style="color:#1a7f37">💡 ${esc(r.suggestion)}</div>` : ""}
+    </div>`;
+  }
+
+  // ---------- Choix du runner ----------
+
+  function choixRunners(r) {
+    const parNom = {};
+    (r.dispos || []).forEach((d, i) => (parNom[d.nom] = Object.assign({ ordre: i }, d)));
+    return D.runners
+      .filter(x => x.type !== "A attribuer")
+      .map(x => Object.assign({ couleur: x.couleur }, parNom[x.nom] || { nom: x.nom, etat: "", texte: r.debutMs ? "" : "horaires incomplets", ordre: 99 }))
+      .sort((a, b) => a.ordre - b.ordre);
+  }
+
+  function ouvrirMenu(bouton, r) {
+    fermerMenu();
+    const m = document.createElement("div");
+    m.className = "menu";
+    m.innerHTML = choixRunners(r).map(d => `<div class="${d.etat}" data-choix="${esc(d.nom)}">
+        <i class="pastille" style="background:${esc(d.couleur)}"></i><b>${esc(d.nom)}</b><span>${esc(d.texte)}</span></div>`).join("") +
+      `<div data-choix=""><i class="pastille" style="background:#fff1b8"></i><b>À attribuer</b><span>retirer le runner</span></div>`;
+    document.body.appendChild(m);
+    const rect = bouton.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - m.offsetWidth - 4)) + "px";
+    m.style.top = Math.max(4, Math.min(rect.bottom + 4, window.innerHeight - m.offsetHeight - 8)) + "px";
+    m.addEventListener("click", e => {
+      e.stopPropagation();
+      const item = e.target.closest("[data-choix]");
+      if (!item) return;
+      const nom = item.dataset.choix;
+      fermerMenu();
+      if (nom !== r.runner && !(estVide(nom) && estVide(r.runner))) attribuer(r, nom);
+    });
+    S.menu = m;
+    setTimeout(() => document.addEventListener("click", fermerMenuDehors), 0);
+  }
+
+  function fermerMenuDehors(e) {
+    if (S.menu && !S.menu.contains(e.target)) fermerMenu();
+  }
+
+  function fermerMenu() {
+    document.removeEventListener("click", fermerMenuDehors);
+    if (!S.menu) return;
+    S.menu.remove();
+    S.menu = null;
+    if (S.rendreApres) { S.rendreApres = false; rendreListe(); verifierEdition(); }
+  }
+
+  function champsDe(r) {
+    return { sens: r.sens, jour: r.jour, pu: r.pu, do: r.do, lieuPu: r.lieuPu, lieuDo: r.lieuDo,
+      pax: r.pax, statut: r.statut, runner: estVide(r.runner) ? "" : r.runner, commentaire: r.commentaire };
+  }
+
+  function attribuer(r, nom) {
+    const champs = Object.assign(champsDe(r), { runner: nom });
+    r.runner = nom || "TODO";
+    rendreListe();
+    App.ecrire("enregistrerRun", { key: r.key, etag: r.etag, artistes: r.artistes, champs }, nom ? nom + " attribué" : "Runner retiré");
+  }
+
+  // ---------- Panneau d'édition ----------
+
+  function optionsLieux(valeur) {
+    const lieux = D.lieux.slice();
+    if (valeur && lieux.indexOf(valeur) === -1) lieux.unshift(valeur);
+    return `<option value=""></option>` + lieux.map(l => `<option ${l === valeur ? "selected" : ""}>${esc(l)}</option>`).join("");
+  }
+
+  function ouvrirEdition(r, nouveau) {
+    S.edition = { r, nouveau, modifie: false, etagOrigine: r.etag };
+    const p = el("d-panneau");
+    const artistesHtml = nouveau
+      ? `<label>Artiste<select id="eSheet">${D.artistes.map(a => `<option value="${esc(a.sheet)}" ${a.sheet === r.sheet ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></label>`
+      : `<div style="font-size:13px">${r.artistes.map(a => "<b>" + esc(a.nom) + "</b>").join(" + ")} <span style="color:#656d76">· ${esc(r.key)}</span></div>`;
+    const runnersHtml = `<option value="">À attribuer</option>` + choixRunners(r).map(d =>
+      `<option value="${esc(d.nom)}" ${d.nom === r.runner ? "selected" : ""}>${esc(d.nom)}${d.texte ? " · " + esc(d.texte) : ""}</option>`).join("");
+    const libres = D.artistes.filter(a => !(r.artistes || []).some(x => x.sheet === a.sheet));
+
+    p.innerHTML = `
+      <h3>${nouveau ? "Nouveau run" : "Modifier le run"}</h3>
+      ${artistesHtml}
+      <div id="eBandeau"></div>
+      ${r.alertes && r.alertes.length ? `<div class="alertes">${r.alertes.map(esc).join("<br>")}</div>` : ""}
+      <div class="deux">
+        <label>Sens<select id="eSens">${D.sens.map(s => `<option ${s === r.sens ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+        <label>Jour du pick-up<select id="eJour"><option value="">auto</option>${D.jours.map(j => `<option value="${j.cle}" ${j.cle === r.jour ? "selected" : ""}>${esc(j.cle)}</option>`).join("")}</select></label>
+      </div>
+      <div class="deux">
+        <label>Pick-up<input id="ePu" type="time" value="${esc(r.pu)}"></label>
+        <label>Drop-off<input id="eDo" type="time" value="${esc(r.do)}"></label>
+      </div>
+      <label>Lieu pick-up<select id="eLieuPu">${optionsLieux(r.lieuPu)}</select></label>
+      <label>Lieu drop-off<select id="eLieuDo">${optionsLieux(r.lieuDo)}</select></label>
+      <div class="deux">
+        <label>Personnes<input id="ePax" type="number" min="0" value="${esc(r.pax || "")}"></label>
+        <label>Statut<select id="eStatut">${D.statuts.map(s => `<option ${s === r.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+      </div>
+      <label>Runner<select id="eRunner">${runnersHtml}</select></label>
+      <label>Commentaire<textarea id="eCom" rows="3">${esc(r.commentaire)}</textarea></label>
+      <div class="actions">
+        <button class="bouton" id="eOk">Enregistrer</button>
+        <button class="bouton gris" id="eAnnuler">Fermer</button>
+      </div>
+      ${nouveau ? "" : `<div class="partage">
+        <div><b>Même voiture qu'un autre artiste ?</b><br><span style="color:#656d76">Le run est copié dans sa fiche et les deux restent liés (un seul runner).</span></div>
+        <div class="ligne"><select id="eLier"><option value=""></option>${libres.map(a => `<option value="${esc(a.sheet)}">${esc(a.nom)}</option>`).join("")}</select>
+        <button class="bouton gris" id="eLierOk">🔗 Lier</button></div>
+      </div>`}`;
+    p.hidden = false;
+    p.querySelectorAll("input,select,textarea").forEach(x => x.addEventListener("input", () => { S.edition.modifie = true; estimerDo(); }));
+    el("eOk").onclick = enregistrerEdition;
+    el("eAnnuler").onclick = fermerEdition;
+    if (!nouveau) el("eLierOk").onclick = lierArtiste;
+    estimerDo();
+  }
+
+  function estimerDo() {
+    const pu = minutes(el("ePu").value);
+    const est = pu === null ? "" : hhmm(pu + trajet(el("eLieuPu").value, el("eLieuDo").value));
+    el("eDo").title = est ? "Vide = estimation automatique " + est : "";
+    if (!el("eDo").value && est) el("eDo").placeholder = est;
+  }
+
+  function lireEdition() {
+    return { sens: el("eSens").value, jour: el("eJour").value, pu: el("ePu").value, do: el("eDo").value,
+      lieuPu: el("eLieuPu").value, lieuDo: el("eLieuDo").value, pax: el("ePax").value, statut: el("eStatut").value,
+      runner: el("eRunner").value, commentaire: el("eCom").value };
+  }
+
+  async function enregistrerEdition() {
+    const ed = S.edition;
+    const champs = lireEdition();
+    el("eOk").disabled = true;
+    const res = ed.nouveau
+      ? await App.ecrire("ajouterRun", { sheet: el("eSheet").value, champs }, "Run ajouté dans la fiche")
+      : await App.ecrire("enregistrerRun", { key: ed.r.key, etag: ed.etagOrigine, artistes: ed.r.artistes, champs }, "Enregistré dans la fiche");
+    if (res.ok) fermerEdition();
+    else if (el("eOk")) el("eOk").disabled = false;
+  }
+
+  async function lierArtiste() {
+    const cible = el("eLier").value;
+    if (!cible) return;
+    if (S.edition.modifie && !confirm("Les modifications non enregistrées ne seront pas copiées. Lier quand même ?")) return;
+    const r = S.edition.r;
+    const res = await App.ecrire("lierArtiste", { key: r.key, etag: S.edition.etagOrigine, artistes: r.artistes, sheetCible: cible, jour: r.jour }, "Run lié");
+    if (res.ok) fermerEdition();
+  }
+
+  function fermerEdition() {
+    S.edition = null;
+    const p = el("d-panneau");
+    if (p) p.hidden = true;
+  }
+
+  function verifierEdition() {
+    const ed = S.edition;
+    if (!ed || ed.nouveau) return;
+    const actuel = D.runs.find(x => x.key === ed.r.key);
+    const bandeau = el("eBandeau");
+    if (!bandeau) return;
+    if (!actuel) { bandeau.innerHTML = `<div class="bandeau">Ce run n'existe plus dans la fiche.</div>`; return; }
+    if (actuel.etag === ed.etagOrigine) return;
+    if (!ed.modifie) { ouvrirEdition(actuel, false); return; }
+    bandeau.innerHTML = `<div class="bandeau">Modifié par quelqu'un d'autre pendant ton édition. <a href="#" id="eRecharger">Voir les nouvelles valeurs</a></div>`;
+    el("eRecharger").onclick = e => { e.preventDefault(); ouvrirEdition(actuel, false); };
+  }
+
+  // Le « + » d'une colonne pré-remplit le sens et les lieux qui vont avec (ex. Arrivée aéroport : Aéroport → hôtel).
+  function nouveauRun(sheet, colonne) {
+    const a = D.artistes.find(x => x.sheet === sheet) || D.artistes[0];
+    const hotel = a && D.lieux.indexOf(a.hotel) !== -1 ? a.hotel : "";
+    const aeroport = D.lieux.find(estAeroport) || "";
+    const gare = D.lieux.find(estGare) || "";
+    const fest = D.lieuFestival || "";
+    const lieux = {
+      ARR_AVION: [aeroport, hotel], ARR_TRAIN: [gare, hotel], ARR_SITE: [hotel, fest],
+      DEP_SITE: [fest, hotel], DEP_AVION: [hotel, aeroport], DEP_TRAIN: [hotel, gare]
+    }[colonne] || ["", hotel];
+    ouvrirEdition({ sheet: a && a.sheet, artistes: [], sens: String(colonne).startsWith("DEP") ? "Départ" : "Arrivée", jour: "", pu: "", do: "",
+      lieuPu: lieux[0], lieuDo: lieux[1], pax: "", statut: D.statuts[0], runner: "", commentaire: "", alertes: [], dispos: [] }, true);
+  }
+
+  // ---------- Clics ----------
+
+  function clicVue(e) {
+    const jour = e.target.closest("[data-d-jour]");
+    if (jour) {
+      S.jour = jour.dataset.dJour;
+      document.querySelectorAll("[data-d-jour]").forEach(b => b.classList.toggle("actif", b.dataset.dJour === S.jour));
+      rendreListe();
+      return;
+    }
+    const pill = e.target.closest("[data-runner]");
+    if (pill) {
+      e.stopPropagation();
+      const r = D.runs.find(x => x.key === pill.dataset.runner);
+      if (r) ouvrirMenu(pill, r);
+      return;
+    }
+    const ajout = e.target.closest("[data-ajout]");
+    if (ajout) { nouveauRun(ajout.dataset.ajout, ajout.dataset.colonne); return; }
+    const c = e.target.closest(".carte");
+    if (c) { const r = D.runs.find(x => x.key === c.dataset.key); if (r) ouvrirEdition(r, false); }
+  }
+
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { fermerMenu(); fermerEdition(); } });
+
+  function fermer() {
+    fermerMenu();
+    fermerEdition();
+    vue = null;
+  }
+
+  return { rendre, fermer };
+})();

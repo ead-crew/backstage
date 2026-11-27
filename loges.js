@@ -54,10 +54,10 @@ window.Loges = (function () {
     const liens = [];
     const vus = {};
     (String(t || "").match(/(?:\+|00)?\d[\d .\-\/]{7,}\d/g) || []).forEach(m => {
-      const num = m.replace(/[^\d+]/g, "");
-      if (num.replace("+", "").length < 9 || vus[num]) return;
-      vus[num] = true;
-      liens.push(`<a class="l-appel" href="tel:${esc(num)}">📞 ${esc(m.trim())}</a>`);
+      const lien = App.whatsapp(m);
+      if (!lien || vus[lien]) return;
+      vus[lien] = true;
+      liens.push(`<a class="l-appel wa" href="${esc(lien)}" target="_blank" rel="noopener">💬 ${esc(m.trim())}</a>`);
     });
     (String(t || "").match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []).forEach(m => {
       if (vus[m]) return;
@@ -234,7 +234,8 @@ window.Loges = (function () {
         return `<div class="l-run"><b>${esc(r.jour ? r.jour.slice(0, 3) : "")} ${esc(r.pu || "--:--")}</b>
           <span>${esc(court(r.lieuPu))} → ${esc(court(r.lieuDo))}${r.pax ? " · " + esc(r.pax) + " p." : ""} · ${esc(runner)}</span>
           <span class="puce ${classe}">${esc(lib)}</span></div>`;
-      }).join("") || `<div class="info">Aucun run.</div>`);
+      }).join("") || `<div class="info">Aucun run.</div>`) +
+      `<button class="bouton gris l-ajout" data-texte-runs="${esc(a.sheet)}">✉️ Texte des runs à envoyer à l'artiste</button>`;
   }
 
   function ongletInvitations(a) {
@@ -263,7 +264,7 @@ window.Loges = (function () {
   function ligneProduit(a, p, montrerCat) {
     return `<div class="l-prod ${p.fait ? "fait" : ""}">
       <button class="l-coche" data-l-cocher="${p.ligne}" data-sheet="${esc(a.sheet)}" aria-label="Préparé">${p.fait ? "✓" : ""}</button>
-      <div class="l-desc" data-l-editer="${p.ligne}" data-sheet="${esc(a.sheet)}"><b>${esc(p.produit)}</b>${p.com ? `<small>${esc(p.com)}</small>` : ""}${montrerCat ? `<small class="cat">${esc(p.cat)}</small>` : ""}</div>
+      <div class="l-desc" data-l-editer="${p.ligne}" data-sheet="${esc(a.sheet)}"><b>${esc(p.produit)}</b>${p.heure ? `<small>🕒 ${esc(p.heure)}</small>` : ""}${p.com ? `<small>${esc(p.com)}</small>` : ""}${montrerCat ? `<small class="cat">${esc(p.cat)}</small>` : ""}</div>
       <div class="l-qte" data-l-editer="${p.ligne}" data-sheet="${esc(a.sheet)}">${p.qte ? "×" + esc(p.qte) : ""}</div>
     </div>`;
   }
@@ -287,12 +288,19 @@ window.Loges = (function () {
     return bloc("🏨 " + esc(court(a.hotel)), html);
   }
 
+  // Jour d'une ligne REPAS : sa colonne jour si elle est remplie, sinon le jour du show.
+  function jourRepas(a, p) {
+    const j = p.jour && D.jours.find(x => String(p.jour).toLowerCase().indexOf(x.cle) !== -1);
+    return j ? j.date : jourDe(a);
+  }
+  const repasDuJour = a => a.rider.filter(p => p.cat === "REPAS" && jourRepas(a, p) === S.jour);
+
   function cuisineHtml() {
-    const artistes = D.artistes.filter(a => jourDe(a) === S.jour && a.rider.some(p => p.cat === "REPAS"))
+    const artistes = D.artistes.filter(a => repasDuJour(a).length)
       .sort((a, b) => minutes(a.backstage || a.show) - minutes(b.backstage || b.show));
     if (!artistes.length) return vide("Aucun repas demandé ce jour.");
     const totaux = {};
-    artistes.forEach(a => a.rider.filter(p => p.cat === "REPAS").forEach(p => {
+    artistes.forEach(a => repasDuJour(a).forEach(p => {
       const t = totaux[p.produit] = totaux[p.produit] || { q: 0, prets: 0, qui: [] };
       const q = Number(String(p.qte).replace(",", ".")) || 0;
       t.q += q;
@@ -305,7 +313,7 @@ window.Loges = (function () {
         <b>${t.q}${t.prets ? ` <small class="${t.prets >= t.q ? "ok" : ""}">${t.prets} prêts</small>` : ""}</b></div>`;
     }).join("");
     const parArtiste = artistes.map(a => {
-      const repas = a.rider.filter(p => p.cat === "REPAS");
+      const repas = repasDuJour(a);
       const quand = [a.backstage && !sansHeure(a.backstage) && "Arrivée backstage " + a.backstage, a.show && "Show " + a.show].filter(Boolean).join(" · ");
       const regime = [a.comLoges, ALERTE_ALIMENTAIRE.test(a.autres) ? a.autres : ""].filter(Boolean).join("\n");
       return `<div class="bloc l-bloc"><div class="l-bloc-titre" data-l-artiste="${esc(a.sheet)}">${esc(a.nom)} <small>${esc(quand)}</small></div>

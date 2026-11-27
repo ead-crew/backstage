@@ -147,11 +147,11 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .service .ligne { display: flex; gap: 6px; }
 .service .bouton { padding: 8px 12px; }
 #alertes { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 8px; right: 8px; z-index: 80; display: grid; gap: 8px; max-width: 560px; margin: 0 auto; }
-.alerte { display: flex; align-items: center; gap: 10px; background: #fff; border-left: 6px solid #0969da; border-radius: 12px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.28); animation: alerte-entree .25s ease-out; }
-.alerte .txt { flex: 1; display: grid; gap: 3px; min-width: 0; }
-.alerte .txt b { font-size: 16px; }
-.alerte .txt span { color: #424a53; font-size: 14px; }
-.alerte .bouton { flex: none; padding: 10px 16px; }
+.alerte-direct { display: flex; align-items: center; gap: 10px; background: #fff; border-left: 6px solid #0969da; border-radius: 12px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.28); animation: alerte-entree .25s ease-out; }
+.alerte-direct .txt { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.alerte-direct .txt b { font-size: 16px; }
+.alerte-direct .txt span { color: #424a53; font-size: 14px; }
+.alerte-direct .bouton { flex: none; padding: 10px 16px; }
 @keyframes alerte-entree { from { transform: translateY(-20px); opacity: 0; } to { transform: none; opacity: 1; } }
 #conduite { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: #f6f8fa; padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 16px); box-sizing: border-box; }
 .conduite-tete { display: flex; align-items: center; justify-content: space-between; font-size: 20px; margin-bottom: 8px; }
@@ -242,6 +242,10 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .d-tableau .col-runs .ajout { width: 100%; min-height: 24px; opacity: .3; }
 .d-tableau tr:hover .col-runs .ajout { opacity: 1; }
 .d-tableau tr.separateur td { background: #e1e4e8; font-weight: 700; text-transform: uppercase; font-size: 12px; padding: 4px 8px; }
+.d-tableau .texte-runs { display: block; margin-top: 6px; border: 1px solid #d0d4da; border-radius: 12px; background: #fff; padding: 2px 8px; font-size: 11px; color: #424a53; cursor: pointer; }
+.d-tableau .texte-runs:hover { background: #f2f3f5; }
+#texte-runs textarea { flex: 1; min-height: 260px; font-size: 13px; line-height: 1.4; resize: vertical; }
+#texte-runs .info { color: #656d76; font-size: 12px; }
 .carte.estompe { opacity: .3; }
 @media (max-width: 760px) { .d-tableau { max-height: calc(100vh - 230px); } }
 @media (min-width: 900px) { .onglets { max-width: 520px; left: 50%; transform: translateX(-50%); border-radius: 14px 14px 0 0; border: 1px solid #d0d4da; } }

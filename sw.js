@@ -1,7 +1,7 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v5";
+const CACHE = "ead-backstage-v6";
 const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "dispatch.js", "loges.js", "carte.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 

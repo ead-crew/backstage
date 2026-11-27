@@ -46,7 +46,7 @@ const Dispatch = (() => {
     el("d-recherche").addEventListener("input", e => { S.recherche = e.target.value; rendreListe(); });
     el("d-todo").addEventListener("change", e => { S.todo = e.target.checked; rendreListe(); });
     el("d-alerte").addEventListener("change", e => { S.alerte = e.target.checked; rendreListe(); });
-    el("d-nouveau").addEventListener("click", () => nouveauRun("", "ARR_SITE"));
+    el("d-nouveau").addEventListener("click", () => nouveauRun("", "ARR"));
     vue.onclick = clicVue;
     if (!el("d-panneau")) {
       const p = document.createElement("aside");
@@ -64,23 +64,12 @@ const Dispatch = (() => {
     return true;
   }
 
-  // Mêmes colonnes que _Dashboard Runs : un run va dans une colonne selon son lieu (aéroport, gare, sinon site/hôtel).
+  // Mêmes colonnes que _Dashboard Runs : une colonne Arrivées, une colonne Départs (selon le sens du run).
   const COLONNES_RUNS = [
-    { cle: "ARR_AVION", zone: "arr", titre: "Arrivée aéroport", sens: "Arrivée" },
-    { cle: "ARR_TRAIN", zone: "arr", titre: "Arrivée train", sens: "Arrivée" },
-    { cle: "ARR_SITE", zone: "arr", titre: "Arrivée sur site", sens: "Arrivée" },
-    { cle: "DEP_SITE", zone: "dep", titre: "Départ du site / hôtel", sens: "Départ" },
-    { cle: "DEP_AVION", zone: "dep", titre: "Départ aéroport", sens: "Départ" },
-    { cle: "DEP_TRAIN", zone: "dep", titre: "Départ train", sens: "Départ" }
+    { cle: "ARR", zone: "arr", titre: "Arrivées", sens: "Arrivée" },
+    { cle: "DEP", zone: "dep", titre: "Départs", sens: "Départ" }
   ];
-  const estAeroport = l => /✈|a[ée]roport/i.test(l || "");
-  const estGare = l => /🚄|gare|train/i.test(l || "");
-
-  function colonneDuRun(r) {
-    const lieu = r.zone === "arr" ? r.lieuPu : r.lieuDo;
-    const type = estAeroport(lieu) ? "AVION" : estGare(lieu) ? "TRAIN" : "SITE";
-    return (r.zone === "arr" ? "ARR_" : "DEP_") + type;
-  }
+  const colonneDuRun = r => (r.zone === "arr" ? "ARR" : "DEP");
 
   function jourSuivant(jour) {
     const i = D.jours.findIndex(j => String(jour).toLowerCase().includes(j.cle));
@@ -103,7 +92,7 @@ const Dispatch = (() => {
 
       if (a.jourShow !== jourCourant) {
         jourCourant = a.jourShow;
-        lignes.push(`<tr class="separateur"><td class="col-artiste">${esc(a.jourShow || "Jour ?")}</td><td colspan="17"></td></tr>`);
+        lignes.push(`<tr class="separateur"><td class="col-artiste">${esc(a.jourShow || "Jour ?")}</td><td colspan="13"></td></tr>`);
       }
       const parColonne = {};
       tous.forEach(r => (parColonne[colonneDuRun(r)] = parColonne[colonneDuRun(r)] || []).push(r));
@@ -112,7 +101,8 @@ const Dispatch = (() => {
       const texte = (t, classe) => `<td class="col-texte ${classe || ""}">${esc(t)}</td>`;
 
       lignes.push(`<tr>
-        <td class="col-artiste"><b>${esc(a.nom)}</b></td>
+        <td class="col-artiste"><b>${esc(a.nom)}</b>
+          <button class="texte-runs" data-texte-runs="${esc(a.sheet)}" title="Texte des runs à envoyer à l'artiste">✉️ runs</button></td>
         ${texte(a.stage)}${texte(a.jourShow, "arr")}${texte(court(a.hotel))}
         ${COLONNES_RUNS.filter(c => c.zone === "arr").map(celluleRuns).join("")}
         ${texte(jourSuivant(a.jourShow), "dep")}
@@ -127,14 +117,12 @@ const Dispatch = (() => {
         <thead>
           <tr class="groupes">
             <th class="col-artiste" rowspan="2">Artistes</th><th rowspan="2">Stage</th>
-            <th colspan="5" class="arr">ARRIVÉE</th><th colspan="4" class="dep">DÉPART</th>
+            <th colspan="3" class="arr">ARRIVÉE</th><th colspan="2" class="dep">DÉPART</th>
             <th colspan="7">INFOS</th>
           </tr>
           <tr>
-            <th class="arr">Jour</th><th>Logement</th>
-            ${COLONNES_RUNS.filter(c => c.zone === "arr").map(c => `<th class="arr">${c.titre.replace("Arrivée ", "")}</th>`).join("")}
-            <th class="dep">Jour</th>
-            ${COLONNES_RUNS.filter(c => c.zone === "dep").map(c => `<th class="dep">${c.titre.replace("Départ ", "")}</th>`).join("")}
+            <th class="arr">Jour</th><th>Logement</th><th class="arr">Runs</th>
+            <th class="dep">Jour</th><th class="dep">Runs</th>
             <th>Contact</th><th>Show</th><th>Soundcheck</th><th>Get in</th><th>Comm. runs</th><th>Comm. loges</th><th>Comm. autres</th>
           </tr>
         </thead>
@@ -331,18 +319,13 @@ const Dispatch = (() => {
     el("eRecharger").onclick = e => { e.preventDefault(); ouvrirEdition(actuel, false); };
   }
 
-  // Le « + » d'une colonne pré-remplit le sens et les lieux qui vont avec (ex. Arrivée aéroport : Aéroport → hôtel).
+  // Le « + » d'une colonne pré-remplit le sens et l'hôtel de l'artiste (arrivée : vers l'hôtel, départ : depuis l'hôtel).
   function nouveauRun(sheet, colonne) {
     const a = D.artistes.find(x => x.sheet === sheet) || D.artistes[0];
     const hotel = a && D.lieux.indexOf(a.hotel) !== -1 ? a.hotel : "";
-    const aeroport = D.lieux.find(estAeroport) || "";
-    const gare = D.lieux.find(estGare) || "";
-    const fest = D.lieuFestival || "";
-    const lieux = {
-      ARR_AVION: [aeroport, hotel], ARR_TRAIN: [gare, hotel], ARR_SITE: [hotel, fest],
-      DEP_SITE: [fest, hotel], DEP_AVION: [hotel, aeroport], DEP_TRAIN: [hotel, gare]
-    }[colonne] || ["", hotel];
-    ouvrirEdition({ sheet: a && a.sheet, artistes: [], sens: String(colonne).startsWith("DEP") ? "Départ" : "Arrivée", jour: "", pu: "", do: "",
+    const depart = colonne === "DEP";
+    const lieux = depart ? [hotel, ""] : ["", hotel];
+    ouvrirEdition({ sheet: a && a.sheet, artistes: [], sens: depart ? "Départ" : "Arrivée", jour: "", pu: "", do: "",
       lieuPu: lieux[0], lieuDo: lieux[1], pax: "", statut: D.statuts[0], runner: "", commentaire: "", alertes: [], dispos: [] }, true);
   }
 

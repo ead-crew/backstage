@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2027.11.27-d";
+const VERSION = "2027.11.27-h";
 const A = {
   jeton: localStorage.getItem("ead_jeton"),
   moi: JSON.parse(localStorage.getItem("ead_moi") || "null"),
@@ -27,6 +27,14 @@ function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function court(lieu) { return String(lieu || "").replace(/^[^\p{L}\p{N}]+/u, "").trim(); }
+// Lien WhatsApp (format international sans « + ») : « 06 12 34 56 78 » est un numéro français, « 00 » vaut « + ».
+function whatsapp(tel) {
+  let n = String(tel || "").trim().replace(/[^\d+]/g, "");
+  if (n.startsWith("00")) n = "+" + n.slice(2);
+  if (/^0\d{9}$/.test(n)) n = "+33" + n.slice(1);
+  n = n.replace(/\D/g, "");
+  return n.length >= 9 ? "https://wa.me/" + n : "";
+}
 function toast(texte, ko) {
   const t = $("#toast");
   t.textContent = texte;
@@ -262,6 +270,7 @@ async function changerStatut(key, statut) {
   rendre();
   const res = await ecrire("statut", { key: r.key, artistes: r.artistes, statut });
   if (!res.ok) r.statut = avant;
+  if (res.repris) toast("Pause terminée : tu es de nouveau en service 🟢");
   envoyerPosition();
 }
 
@@ -414,6 +423,11 @@ function rendreMoi() {
     ${installer}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
+    ${A.moi.roles.some(r => r === "loges" || r === "dispatch") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
+      <div class="info">Un Google Doc et un PDF à jour sont créés dans le dossier « Exports » du Drive.</div>
+      <div class="ligne"><button class="bouton gris" data-export="exportImmat">🚗 Immatriculations</button>
+        <button class="bouton gris" data-export="exportRepas">🍽️ Repas par jour</button></div>
+      <div class="info" id="mExports"></div></div>` : ""}
     <div class="bloc moi"><b>🛠️ Ça bugge ?</b><div class="info">Recharge l'appli en effaçant les fichiers gardés sur le téléphone (tes runs et ta connexion sont conservés).</div>
       <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
@@ -471,6 +485,58 @@ async function activerNotifs(silencieux) {
   }
 }
 
+// ---------- Texte des runs d'un artiste (à copier dans un mail) et exports à imprimer ----------
+
+async function ouvrirTexteRuns(sheet, langue) {
+  langue = langue || localStorage.getItem("ead_texte_langue") || "fr";
+  localStorage.setItem("ead_texte_langue", langue);
+  let p = document.getElementById("texte-runs");
+  if (!p) {
+    p = document.createElement("aside");
+    p.id = "texte-runs";
+    p.className = "panneau";
+    document.body.appendChild(p);
+  }
+  const fermer = `<button class="bouton gris" data-texte-fermer>Fermer</button>`;
+  p.hidden = false;
+  p.innerHTML = `<h3>Texte des runs</h3><div class="info">Chargement…</div><div class="actions">${fermer}</div>`;
+  const res = await api("texteRuns", { sheet, langue }).catch(err => ({ ok: false, message: err.message }));
+  if (p.hidden) return;
+  if (!res.ok) {
+    p.innerHTML = `<h3>Texte des runs</h3><div class="alertes">${esc(res.message)}</div><div class="actions">${fermer}</div>`;
+    return;
+  }
+  p.innerHTML = `<h3>Runs de ${esc(res.artiste)}</h3>
+    <div class="jours">${[["fr", "🇫🇷 Français"], ["en", "🇬🇧 English"]].map(([l, nom]) =>
+      `<button data-texte-langue="${l}" data-sheet="${esc(sheet)}" class="${l === langue ? "actif" : ""}">${nom}</button>`).join("")}</div>
+    <textarea id="texte-runs-zone" rows="16">${esc(res.texte)}</textarea>
+    <div class="info">Tu peux retoucher le texte avant de le copier.</div>
+    <div class="actions"><button class="bouton" data-texte-copier>📋 Copier</button>${fermer}</div>`;
+}
+
+async function copierTexteRuns() {
+  const zone = document.getElementById("texte-runs-zone");
+  try {
+    await navigator.clipboard.writeText(zone.value);
+  } catch (err) {
+    zone.select();
+    document.execCommand("copy");
+  }
+  toast("Copié : colle-le dans ton mail ✉️");
+}
+
+async function lancerExport(action, bouton) {
+  const sortie = document.getElementById("mExports");
+  bouton.disabled = true;
+  sortie.textContent = "⏳ Création du document (quelques secondes)…";
+  const res = await api(action).catch(err => ({ ok: false, message: err.message }));
+  bouton.disabled = false;
+  sortie.innerHTML = res.ok
+    ? `<b>${esc(res.nom)}</b><div class="ligne"><a class="bouton" href="${esc(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>
+      <a class="bouton gris" href="${esc(res.doc)}" target="_blank" rel="noopener">✏️ Google Doc</a></div>`
+    : "⚠️ " + esc(res.message || "Échec");
+}
+
 // Complet : vide le cache du service worker et demande sa mise à jour avant de recharger (connexion et données gardées).
 async function rechargerAppli(complet) {
   if (complet) {
@@ -493,7 +559,7 @@ function alerteEnDirect(titre, corps) {
     document.body.appendChild(pile);
   }
   const el = document.createElement("div");
-  el.className = "alerte";
+  el.className = "alerte-direct";
   el.innerHTML = `<div class="txt"><b>${esc(titre)}</b>${corps ? `<span>${esc(corps)}</span>` : ""}</div>
     <button class="bouton" data-alerte-ok>OK</button>`;
   pile.prepend(el);
@@ -547,8 +613,16 @@ document.addEventListener("click", e => {
   if (pause) { ecrire("geoPause", { pause: pause.dataset.pause === "1" }, pause.dataset.pause === "1" ? "En pause ☕" : "De retour 🟢"); return; }
   const recharge = e.target.closest("[data-recharger]");
   if (recharge) { rechargerAppli(recharge.dataset.recharger === "complet"); return; }
+  const texteRuns = e.target.closest("[data-texte-runs]");
+  if (texteRuns) { ouvrirTexteRuns(texteRuns.dataset.texteRuns); return; }
+  const langue = e.target.closest("[data-texte-langue]");
+  if (langue) { ouvrirTexteRuns(langue.dataset.sheet, langue.dataset.texteLangue); return; }
+  if (e.target.closest("[data-texte-copier]")) { copierTexteRuns(); return; }
+  if (e.target.closest("[data-texte-fermer]")) { document.getElementById("texte-runs").hidden = true; return; }
+  const exporter = e.target.closest("[data-export]");
+  if (exporter) { lancerExport(exporter.dataset.export, exporter); return; }
   const alerteOk = e.target.closest("[data-alerte-ok]");
-  if (alerteOk) { alerteOk.closest(".alerte").remove(); return; }
+  if (alerteOk) { alerteOk.closest(".alerte-direct").remove(); return; }
   const conduite = e.target.closest("[data-conduite]");
   if (conduite) { if (conduite.dataset.conduite === "1") ouvrirConduite(); else fermerConduite(); return; }
   if (e.target.closest("#conduite")) garderEcranAllume();
@@ -560,7 +634,7 @@ document.addEventListener("visibilitychange", () => {
   if (Date.now() - GEO.dernier > 60000) envoyerPosition();
 });
 
-window.App = { api, ecrire, toast, esc, court, jourFestival, parDebut };
+window.App = { api, ecrire, toast, esc, court, jourFestival, parDebut, whatsapp };
 
 if ("serviceWorker" in navigator) {
   // Nouvelle version publiée sur GitHub : le nouveau service worker prend la main, on recharge une fois pour l'utiliser.

@@ -328,6 +328,43 @@ function supprimerAncienneIndispo(commentaireID) {
   }
 }
 
+// ==========================================
+// RECONSTRUCTION DE _Indispo_Runners (À LANCER MANUELLEMENT, après recopie du code)
+// Menu Apps Script > Sélectionner "reconstruireIndispoRunners" > Exécuter
+// Vide _Indispo_Runners (en-tête conservé), puis réinscrit une indispo pour chaque run
+// qui a un runner affecté (≠ TODO) et des horaires PU/DO. Ne modifie aucune fiche.
+// ==========================================
+function reconstruireIndispoRunners() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const indispoSheet = ss.getSheetByName("_Indispo_Runners");
+  if (!indispoSheet) return;
+
+  const lastRow = indispoSheet.getLastRow();
+  if (lastRow > 1) indispoSheet.deleteRows(2, lastRow - 1);
+
+  const nbRows = LIGNE_FIN_RUNS - LIGNE_DEBUT_RUNS + 1;
+  const largeur = COL_RUNNER - COL_TYPE_RUN + 1; // K à R
+  let nb = 0;
+
+  ss.getSheets().forEach(sheet => {
+    const name = sheet.getName();
+    if (name.startsWith("_") || name === "GLOBAL ARTISTES" || name === "AppsScript") return;
+
+    const bloc = sheet.getRange(LIGNE_DEBUT_RUNS, COL_TYPE_RUN, nbRows, largeur).getDisplayValues();
+    bloc.forEach((ligne, i) => {
+      const row = LIGNE_DEBUT_RUNS + i;
+      const runner = String(ligne[COL_RUNNER - COL_TYPE_RUN]).trim();
+      const heurePU = String(ligne[COL_HORAIRE_PU - COL_TYPE_RUN]).trim();
+      const heureDO = String(ligne[COL_HORAIRE_DO - COL_TYPE_RUN]).trim();
+      if (!runner || runner === "TODO" || !heurePU || !heureDO) return;
+      mettreAJourIndisponibiliteRunner(sheet, row);
+      nb++;
+    });
+  });
+
+  console.log("Reconstruction terminée : " + nb + " indispo(s) réinscrite(s).");
+}
+
 // ⚠️ Bug corrigé : ce nom ne correspondait pas à l'appel dans mettreAJourIndisponibiliteRunner
 function convertirMinutesEnHHMM(minutesTotale) {
   let mins = minutesTotale;

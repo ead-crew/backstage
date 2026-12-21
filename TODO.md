@@ -87,11 +87,11 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [ ] [FRONT] Éviter les doubles soumissions partout (déjà fait pour l’édition dispatch et loges ; manque statut runner, attribution, cases « préparé »).
 - [ ] [FRONT] Corriger `VERSION` dans `app.js` (`2027.11.27-h`, daté dans le futur).
 - [ ] [FRONT] Petits tests manuels de non-régression documentés (checklist de smoke test) faute de tests auto.
-- [ ] [BACK] Nettoyer les incohérences de données héritées (runners orphelins/accents, valeurs 00:00 modèle, entrées `_Indispo_Runners` orphelines) — ou les rendre inoffensives côté import.
+- [ ] [BACK] Nettoyer `_Indispo_Runners` : lancer `reconstruireIndispoRunners` (dans `appscript/code_2026/SuggestionRunner.gs`, à lancer à la main après recopie) pour la réinscrire depuis les runs affectés. Ne jamais lancer `resetEtReinitialiserRuns` (remet tous les runners à TODO). Nettoyer aussi les incohérences de données héritées (runners orphelins/accents, valeurs 00:00 modèle, entrées `_Indispo_Runners` orphelines) — ou les rendre inoffensives côté import.
 - [x] [BACK] Mots de passe : codes personnels hachés + salés, plus de mot de passe en clair dans la feuille des comptes (`Api_Comptes.gs`).
-- [ ] [BACK] Retirer l’ancien mot de passe en clair de l’onglet `Utilisateurs` (AppSheet, colonne I) s’il est toujours là.
-- [ ] [REPO] Ajouter un `README.md` minimal (but, lancement local, lien vers `AGENTS.md`/`TODO.md`, rappel que le backend est externe).
-- [ ] [REPO] Mettre à jour `AGENTS.md` : statuts réels (`A faire` / `En Route` / `Artiste OK` / `Terminé` / `Run annulé`).
+- [x] [BACK] Retirer l’ancien mot de passe en clair de l’onglet `Utilisateurs` (AppSheet, colonne I) s’il est toujours là.
+- [x] [REPO] Ajouter un `README.md` minimal (but, lancement local, lien vers `AGENTS.md`/`TODO.md`, rappel que le backend est externe).
+- [x] [REPO] Mettre à jour `AGENTS.md` : statuts réels (`A faire` / `En Route` / `Artiste OK` / `Terminé` / `Run annulé`).
 - [x] [REPO] Scripts Apps Script versionnés dans `appscript/` (backend en service) et `appscript/runs_2027/` (prototype `RUNS`), après audit : pas de secret, runners anonymisés (« Runner 1…6 »), `.gitignore` pour aperçus/captures/exports.
 - [x] [BACK] **Urgent — faille d’accès** : dans le vrai projet Apps Script, supprimer `doGet` et `Dispatch_Index.html` (l’ancienne page « dispatch web » donnait lecture/écriture sans code à quiconque ouvre l’URL publique), recopier les `.gs` de `appscript/` (fonctions API renommées avec `_`), puis publier une nouvelle version du déploiement. Vérifier ensuite en navigation privée que l’URL n’affiche plus de page.
 - [x] [BACK] Webhook AppSheet `doPostAppSheet` (écriture sans clé) : supprimé dans `appscript/code_2026/Code.gs` et `appscript/Api_Serveur.gs` (AppSheet n’est plus utilisé). Appliqué dans le projet Apps Script en service.

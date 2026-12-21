@@ -30,7 +30,7 @@ Règle : ne pas construire d’écran ou de fonctionnalité qui dépend de runs 
 - `sw.js` : service worker (cache des assets, stratégie réseau d’abord, pas de cache des appels Apps Script, réception des notifications).
 - `manifest.webmanifest` / `icons/` : installation PWA.
 - `style.css` : styles.
-- `appscript/` : copie versionnée des scripts Google Apps Script à copier dans le projet Apps Script du classeur (la copie exécutée reste côté Google). Racine = backend en service (API `doPost`, modèle fiches artistes) ; `runs_2027/` = prototype de l'onglet `RUNS` (pas encore installé). Voir `appscript/README.md`.
+- `appscript/` : copie versionnée des scripts Google Apps Script à copier dans le projet Apps Script du classeur (la copie exécutée reste côté Google). Racine = backend en service (API `doPost`, dispatch, notifications) ; `code_2026/` = scripts du classeur 2026 (fiches artistes, riders, feuilles de route, dashboard des runs), toujours dans le même projet ; `runs_2027/` = prototype de l'onglet `RUNS` (pas encore installé). Voir `appscript/README.md`.
 - Le déploiement Apps Script est public : pas de `doGet` / page HtmlService, et les fonctions appelées seulement par l'API se terminent par `_` (sinon appelables sans authentification via `google.script.run`).
 
 ## Audit obligatoire des scripts `appscript/`
@@ -43,7 +43,7 @@ Avant tout commit (ou ajout de fichier) dans `appscript/`, faire un **audit de c
 
 ## Modèle métier (cible)
 - Un **run** = une ligne de transport (artiste, sens arrivée/départ, date/heure pick-up réelle, lieux, runner, statut, pax/véhicule, notes). Identifiant stable (`ID Run`), jamais positionnel.
-- Statuts terrain (runner) : « À faire » / « En route » / « Artiste à bord » (OK) / « Terminé » (+ « Annulé »). L’UI runner doit rester en gros boutons.
+- Statuts (runner et dispatch ; les noms du code et du backend font foi) : « A faire » / « En Route » / « Artiste OK » / « Terminé » / « Run annulé ». L’UI runner doit rester en gros boutons.
 - Le dispatch arbitre les conflits (temps de trajet à vide inclus) et l’attribution ; le runner exécute.
 - Les fiches/loges consomment les runs et les riders ; pas de double saisie.
 - **Où modifier les runs** : uniquement dans l’app, via le dashboard dispatch et la fiche artiste en mode ordi (écriture dans `RUNS` par `ID Run`). L’onglet `RUNS` n’est pas saisi à la main ; les fiches artistes du Google Sheet affichent les runs en lecture seule (pas de modification directe des cellules, pas de synchro dans les deux sens). Un panneau latéral Google Sheets depuis la fiche artiste est envisagé plus tard.

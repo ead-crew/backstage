@@ -1,0 +1,247 @@
+/**
+ * APPLI MOBILE - NOTIFICATIONS PUSH (Firebase Cloud Messaging, gratuit)
+ * Qui reçoit quoi :
+ *  - runner   : nouveau run, run retiré / modifié / annulé, rappel avant le pick-up ;
+ *  - dispatch : changements de statut faits par les runners ;
+ *  - loges    : artiste dans la voiture pour le festival, artiste arrivé au festival.
+ * Configuration : menu 🚐 Dispatch > 🔔 Configurer les notifications (clé du compte de service Firebase + adresse de l'appli).
+ */
+
+const API_PROP_FCM = "API_FCM_COMPTE_SERVICE";
+const API_PROP_URL_APP = "API_URL_APPLI";
+const API_PROP_RAPPELS = "API_RAPPELS_ENVOYES";
+const API_JETONS_MAX = 5;
+
+// ==========================================
+// ABONNEMENTS
+// ==========================================
+
+function apiAbonnerPush_(user, jeton) {
+  if (!jeton || jeton.length > 400) return { ok: false, message: "Jeton de notification invalide." };
+  const props = PropertiesService.getScriptProperties();
+  const cle = apiClePush_(user.nom);
+  const jetons = JSON.parse(props.getProperty(cle) || "[]").filter(j => j !== jeton);
+  jetons.unshift(jeton);
+  props.setProperty(cle, JSON.stringify(jetons.slice(0, API_JETONS_MAX)));
+  return { ok: true };
+}
+
+function apiClePush_(nom) {
+  return "API_PUSH_" + apiNormaliser_(nom).replace(/[^a-z0-9]/g, "_");
+}
+
+// ==========================================
+// RÈGLES : QUI EST PRÉVENU DE QUOI
+// ==========================================
+
+function dispNotifier_(evt) {
+  const auteur = dispUtilisateur_();
+  const qui = evt.artistes.join(" + ");
+  const apres = evt.apres;
+  const resume = apiResumeRun_(apres, evt.jour) + " · " + qui;
+  const envois = [];
+  const runnerAvant = evt.avant ? evt.avant.runner : "";
+
+  if (evt.type === "creation" || evt.type === "modif") {
+    const nouveau = apres.runner !== runnerAvant;
+    if (nouveau && apiCompteDuRunner_(apres.runner)) {
+      envois.push([[apiCompteDuRunner_(apres.runner).nom], "🚐 Nouveau run", resume]);
+    }
+    if (nouveau && runnerAvant && apiCompteDuRunner_(runnerAvant)) {
+      envois.push([[apiCompteDuRunner_(runnerAvant).nom], "❌ Run retiré", resume]);
+    }
+    if (!nouveau && evt.avant && apiCompteDuRunner_(apres.runner)) {
+      const annule = apres.statut === DISP_CFG.STATUT_ANNULE && evt.avant.statut !== DISP_CFG.STATUT_ANNULE;
+      const change = evt.jour !== evt.jourAvant ||
+        ["pu", "do"].some(c => dispParseHeure_(evt.avant[c]) !== dispParseHeure_(apres[c])) ||
+        ["lieuPu", "lieuDo", "pax", "commentaire"].some(c => String(evt.avant[c]) !== String(apres[c]));
+      if (annule) envois.push([[apiCompteDuRunner_(apres.runner).nom], "🚫 Run annulé", resume]);
+      else if (change) envois.push([[apiCompteDuRunner_(apres.runner).nom], "✏️ Run modifié", resume]);
+    }
+  }
+
+  if (evt.type === "statut") {
+    const runner = apres.runner;
+    const versFestival = apres.lieuDo === DISP_CFG.LIEU_FESTIVAL;
+    const dispatch = apiNomsParRole_("dispatch");
+    const loges = apiNomsParRole_("loges");
+    if (apres.statut === "En Route") {
+      envois.push([dispatch, "🚗 " + runner + " en route", "Vers " + dispLieuCourt_(apres.lieuPu) + " pour " + qui]);
+    } else if (apres.statut === "Artiste OK") {
+      envois.push([dispatch, "🙋 " + qui + " avec " + runner, dispLieuCourt_(apres.lieuPu) + " → " + dispLieuCourt_(apres.lieuDo) + ", arrivée vers " + apres.do]);
+      if (versFestival) envois.push([loges, "🚐 " + qui + " en route vers le festival", "Arrivée prévue vers " + apres.do + " avec " + runner]);
+    } else if (apres.statut === "Terminé") {
+      if (versFestival) envois.push([loges.concat(dispatch), "🎪 " + qui + " est arrivé", "Déposé au festival par " + runner]);
+      else envois.push([dispatch, "✅ Run terminé", resume + " (" + runner + ")"]);
+    } else if (apres.statut === DISP_CFG.STATUT_ANNULE) {
+      envois.push([dispatch.concat(loges), "🚫 Run annulé", resume]);
+    }
+  }
+
+  envois.forEach(([noms, titre, corps]) => {
+    const cibles = Array.from(new Set(noms)).filter(n => n !== auteur);
+    if (cibles.length) apiEnvoyerPush_(cibles, titre, corps);
+  });
+}
+
+// Déclencheur toutes les 5 minutes : rappel au runner avant chaque pick-up.
+function apiRappels() {
+  const data = apiDonneesCompletes_();
+  const maintenant = Date.now();
+  const props = PropertiesService.getScriptProperties();
+  const envoyes = JSON.parse(props.getProperty(API_PROP_RAPPELS) || "{}");
+  Object.keys(envoyes).forEach(k => { if (envoyes[k] < maintenant - 86400000) delete envoyes[k]; });
+
+  data.runs.forEach(r => {
+    if (!r.debutMs || r.statut !== DISP_CFG.STATUTS[0]) return;
+    const reste = r.debutMs - maintenant;
+    const cle = r.key + "@" + r.debutMs;
+    const compte = apiCompteDuRunner_(r.runner);
+    if (!compte || envoyes[cle] || reste <= 0 || reste > API_CFG.RAPPEL_MINUTES * 60000) return;
+    const minutes = Math.round(reste / 60000);
+    apiEnvoyerPush_([compte.nom], "⏰ Dans " + minutes + " min",
+      "Pick-up " + r.pu + " " + dispLieuCourt_(r.lieuPu) + " → " + dispLieuCourt_(r.lieuDo) + " · " + r.artistes.map(a => a.nom).join(" + "));
+    envoyes[cle] = r.debutMs;
+  });
+  props.setProperty(API_PROP_RAPPELS, JSON.stringify(envoyes));
+}
+
+function apiResumeRun_(r, jour) {
+  return (jour ? jour.slice(0, 3) + " " : "") + r.pu + " · " + dispLieuCourt_(r.lieuPu) + " → " + dispLieuCourt_(r.lieuDo) +
+    (r.pax ? " · " + r.pax + "p" : "");
+}
+
+function apiCompteDuRunner_(runner) {
+  if (!runner || runner === DISP_CFG.RUNNER_A_ATTRIBUER) return null;
+  return apiComptes_().find(c => c.actif && c.roles.indexOf("runner") !== -1 && c.runner === runner) || null;
+}
+
+function apiNomsParRole_(role) {
+  return apiComptes_().filter(c => c.actif && c.roles.indexOf(role) !== -1).map(c => c.nom);
+}
+
+// ==========================================
+// ENVOI FIREBASE
+// ==========================================
+
+function apiEnvoyerPush_(noms, titre, corps) {
+  const props = PropertiesService.getScriptProperties();
+  const brut = props.getProperty(API_PROP_FCM);
+  if (!brut) return { ok: false, message: "Notifications pas encore configurées (menu 🚐 Dispatch)." };
+  const compte = JSON.parse(brut);
+  const urlAppli = props.getProperty(API_PROP_URL_APP) || "";
+  const acces = apiJetonFcm_(compte);
+
+  const cibles = [];
+  noms.forEach(nom => JSON.parse(props.getProperty(apiClePush_(nom)) || "[]").forEach(j => cibles.push({ nom, jeton: j })));
+  if (!cibles.length) return { ok: false, message: "Aucun appareil abonné aux notifications." };
+
+  const requetes = cibles.map(c => ({
+    url: "https://fcm.googleapis.com/v1/projects/" + compte.project_id + "/messages:send",
+    method: "post",
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + acces },
+    muteHttpExceptions: true,
+    payload: JSON.stringify({
+      message: {
+        token: c.jeton,
+        notification: { title: titre, body: corps },
+        webpush: {
+          headers: { Urgency: "high" },
+          notification: { icon: urlAppli ? urlAppli.replace(/\/?$/, "/") + "icons/icon-192.png" : undefined, tag: titre + corps },
+          data: { lien: urlAppli }
+        }
+      }
+    })
+  }));
+
+  const reponses = UrlFetchApp.fetchAll(requetes);
+  let envoyes = 0;
+  const morts = {};
+  reponses.forEach((rep, i) => {
+    const code = rep.getResponseCode();
+    if (code === 200) envoyes++;
+    else if (code === 404 || /UNREGISTERED|registration-token-not-registered/.test(rep.getContentText())) {
+      (morts[cibles[i].nom] = morts[cibles[i].nom] || []).push(cibles[i].jeton);
+    } else {
+      console.warn("FCM " + code + " : " + rep.getContentText().slice(0, 300));
+    }
+  });
+  Object.keys(morts).forEach(nom => {
+    const cle = apiClePush_(nom);
+    const restants = JSON.parse(props.getProperty(cle) || "[]").filter(j => morts[nom].indexOf(j) === -1);
+    props.setProperty(cle, JSON.stringify(restants));
+  });
+  return { ok: envoyes > 0, envoyes, message: envoyes ? envoyes + " notification(s) envoyée(s)." : "Aucune notification n'a pu partir." };
+}
+
+// Jeton d'accès Google à partir de la clé du compte de service (JWT signé), gardé 50 minutes.
+function apiJetonFcm_(compte) {
+  const cache = CacheService.getScriptCache();
+  const enCache = cache.get("api_fcm_acces");
+  if (enCache) return enCache;
+
+  const b64 = o => Utilities.base64EncodeWebSafe(typeof o === "string" ? o : JSON.stringify(o)).replace(/=+$/, "");
+  const maintenant = Math.floor(Date.now() / 1000);
+  const entete = b64({ alg: "RS256", typ: "JWT" });
+  const contenu = b64({
+    iss: compte.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: maintenant,
+    exp: maintenant + 3600
+  });
+  const signature = Utilities.base64EncodeWebSafe(
+    Utilities.computeRsaSha256Signature(entete + "." + contenu, compte.private_key)).replace(/=+$/, "");
+  const rep = UrlFetchApp.fetch("https://oauth2.googleapis.com/token", {
+    method: "post",
+    payload: { grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: entete + "." + contenu + "." + signature }
+  });
+  const acces = JSON.parse(rep.getContentText()).access_token;
+  cache.put("api_fcm_acces", acces, 3000);
+  return acces;
+}
+
+// ==========================================
+// MENU : CONFIGURATION
+// ==========================================
+
+function apiConfigurerNotifs() {
+  const ui = SpreadsheetApp.getUi();
+  const props = PropertiesService.getScriptProperties();
+
+  const cle = ui.prompt("Notifications (1/2)",
+    "Colle le contenu du fichier JSON du compte de service Firebase\n(Console Firebase > Paramètres du projet > Comptes de service > Générer une nouvelle clé privée).\nLaisse vide pour garder la clé actuelle.",
+    ui.ButtonSet.OK_CANCEL);
+  if (cle.getSelectedButton() !== ui.Button.OK) return;
+  const texte = cle.getResponseText().trim();
+  if (texte) {
+    let compte;
+    try {
+      compte = JSON.parse(texte);
+    } catch (err) {
+      ui.alert("Ce n'est pas un JSON valide.");
+      return;
+    }
+    if (!compte.client_email || !compte.private_key || !compte.project_id) {
+      ui.alert("Il manque client_email, private_key ou project_id : ce n'est pas une clé de compte de service.");
+      return;
+    }
+    props.setProperty(API_PROP_FCM, JSON.stringify({ client_email: compte.client_email, private_key: compte.private_key, project_id: compte.project_id }));
+    CacheService.getScriptCache().remove("api_fcm_acces");
+  }
+
+  const url = ui.prompt("Notifications (2/2)",
+    "Adresse de l'appli sur GitHub Pages (ex : https://ton-pseudo.github.io/ead-backstage/).\nActuelle : " + (props.getProperty(API_PROP_URL_APP) || "aucune"),
+    ui.ButtonSet.OK_CANCEL);
+  if (url.getSelectedButton() === ui.Button.OK && url.getResponseText().trim()) {
+    props.setProperty(API_PROP_URL_APP, url.getResponseText().trim());
+  }
+
+  try {
+    apiJetonFcm_(JSON.parse(props.getProperty(API_PROP_FCM)));
+    ui.alert("Connexion à Firebase OK. Chacun peut maintenant activer les notifications dans l'appli (onglet « Moi »).");
+  } catch (err) {
+    ui.alert("La connexion à Firebase a échoué : " + err.message);
+  }
+}

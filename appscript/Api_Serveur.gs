@@ -1,0 +1,159 @@
+/**
+ * APPLI MOBILE - API
+ * Point d'entrée de l'appli installée sur les téléphones (hébergée sur GitHub Pages).
+ * Requêtes POST au format JSON : { app: "ead-runs", action, token, params }.
+ * Déploiement dédié : Application Web, exécuter en tant que « Moi », accès « Tout le monde ».
+ * Seul point d'entrée public du projet : toute requête qui n'est pas de l'appli est refusée.
+ */
+
+const API_MARQUEUR = "ead-runs";
+const API_TAILLE_MORCEAU = 30000;
+let API_UTILISATEUR = null;
+
+function doPost(e) {
+  let req = null;
+  try {
+    req = JSON.parse(e.postData.contents);
+  } catch (err) {
+    req = null;
+  }
+  if (!req || req.app !== API_MARQUEUR) return apiJson_({ ok: false, message: "Requête inconnue." });
+  return apiJson_(apiRouter_(req));
+}
+
+function apiJson_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function apiRouter_(req) {
+  const p = req.params || {};
+  try {
+    if (req.action === "connexion") return apiConnexion_(p.nom, p.code);
+
+    const user = apiUtilisateurDuJeton_(req.token);
+    if (!user) return { ok: false, auth: false, message: "Session expirée, reconnecte-toi." };
+    API_UTILISATEUR = user.nom;
+    const est = role => user.roles.indexOf(role) !== -1;
+    const refus = { ok: false, message: "Ton compte n'a pas accès à cette action." };
+
+    switch (req.action) {
+      case "moi":
+        return { ok: true, utilisateur: apiProfil_(user) };
+      case "deconnexion":
+        apiDeconnexion_(req.token);
+        return { ok: true };
+      case "poll":
+        return Object.assign({ ok: true }, dispPoll_());
+      case "donnees":
+        return { ok: true, donnees: apiDonneesPour_(user) };
+      case "statut":
+        if (est("dispatch")) return dispChangerStatut_(p, null);
+        if (est("runner") && user.runner) return dispChangerStatut_(p, user.runner);
+        return refus;
+      case "abonnerPush":
+        return apiAbonnerPush_(user, p.jeton);
+      case "testPush":
+        return apiEnvoyerPush_([user.nom], "🔔 Test", "Les notifications marchent sur cet appareil.");
+      case "enregistrerRun":
+        return est("dispatch") ? dispEnregistrerRun_(p) : refus;
+      case "ajouterRun":
+        return est("dispatch") ? dispAjouterRun_(p) : refus;
+      case "lierArtiste":
+        return est("dispatch") ? dispLierArtiste_(p) : refus;
+      case "cocherProduit":
+        return est("loges") || est("dispatch") ? logCocher_(p) : refus;
+      case "enregistrerProduit":
+        return est("loges") || est("dispatch") ? logEnregistrerProduit_(p) : refus;
+      case "supprimerProduit":
+        return est("loges") || est("dispatch") ? logSupprimerProduit_(p) : refus;
+      case "photo":
+        return est("loges") || est("dispatch") ? logPhoto_(p) : refus;
+      case "exportImmat":
+        return est("loges") || est("dispatch") ? expImmatriculations_() : refus;
+      case "exportRepas":
+        return est("loges") || est("dispatch") ? expRepas_() : refus;
+      case "texteRuns":
+        return est("loges") || est("dispatch") ? expTexteRuns_(p) : refus;
+      case "geoService_":
+        return est("runner") && user.runner ? geoService_(user.runner, p) : refus;
+      case "geoPause_":
+        return est("runner") && user.runner ? geoPause_(user.runner, p) : refus;
+      case "geoPosition_":
+        return est("runner") && user.runner ? geoPosition_(user.runner, p) : refus;
+      case "carte":
+        return geoCarte_();
+      default:
+        return { ok: false, message: "Action inconnue : " + req.action };
+    }
+  } catch (err) {
+    console.error("API " + req.action + " : " + err.message + "\n" + err.stack);
+    return { ok: false, message: "Erreur serveur : " + err.message };
+  }
+}
+
+// Lecture complète des fiches mise en cache par version : 25 téléphones ne relisent pas 40 onglets chacun.
+function apiDonneesCompletes_() {
+  const version = dispVersion_();
+  const cache = CacheService.getScriptCache();
+  const tete = cache.get("api_data_tete");
+  if (tete) {
+    const t = JSON.parse(tete);
+    if (t.version === version) {
+      const morceaux = cache.getAll(t.cles);
+      if (t.cles.every(k => morceaux[k] !== undefined && morceaux[k] !== null)) {
+        return JSON.parse(t.cles.map(k => morceaux[k]).join(""));
+      }
+    }
+  }
+
+  const data = dispGetData_();
+  delete data.utilisateur;
+  const json = JSON.stringify(data);
+  const valeurs = {};
+  const cles = [];
+  for (let i = 0; i * API_TAILLE_MORCEAU < json.length; i++) {
+    const cle = "api_data_" + i;
+    cles.push(cle);
+    valeurs[cle] = json.slice(i * API_TAILLE_MORCEAU, (i + 1) * API_TAILLE_MORCEAU);
+  }
+  cache.putAll(valeurs, 21600);
+  cache.put("api_data_tete", JSON.stringify({ version: data.version, cles }), 21600);
+  return data;
+}
+
+function apiDonneesPour_(user) {
+  const d = apiDonneesCompletes_();
+  const profil = apiProfil_(user);
+  if (user.roles.indexOf("dispatch") !== -1) return Object.assign(d, { utilisateur: profil });
+
+  const garder = {};
+  d.runs.forEach(r => {
+    const aMoi = user.roles.indexOf("runner") !== -1 && user.runner && r.runner === user.runner;
+    const festival = user.roles.indexOf("loges") !== -1 && (r.lieuPu === d.lieuFestival || r.lieuDo === d.lieuFestival);
+    if (aMoi || festival) garder[r.key] = Object.assign({}, r, { dispos: [], suggestion: "" });
+  });
+  const runs = Object.keys(garder).map(k => garder[k]);
+  const fiches = {};
+  runs.forEach(r => r.artistes.forEach(a => (fiches[a.sheet] = true)));
+  const loges = user.roles.indexOf("loges") !== -1;
+
+  return {
+    version: d.version,
+    utilisateur: profil,
+    artistes: loges ? d.artistes : d.artistes.filter(a => fiches[a.sheet]).map(a => Object.assign({}, a, { rider: [], invitations: [] })),
+    loges: loges ? d.loges : null,
+    runs,
+    runners: d.runners,
+    lieux: d.lieux,
+    adresses: d.adresses,
+    lieuFestival: d.lieuFestival,
+    jours: d.jours,
+    statuts: d.statuts,
+    sens: d.sens,
+    trajets: {},
+    trajetDefaut: d.trajetDefaut,
+    pollSecondes: d.pollSecondes,
+    geoEnvoiSecondes: d.geoEnvoiSecondes,
+    geoConduiteSecondes: d.geoConduiteSecondes
+  };
+}

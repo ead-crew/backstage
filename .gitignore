@@ -1,0 +1,11 @@
+# Jetons et identifiants d'outils (clasp, variables locales)
+.clasprc.json
+.env
+
+# Aperçus, captures et exports : contiennent souvent de vraies données (noms, e-mails, téléphones)
+apercu*.html
+captures/
+*.xlsx
+*.xls
+*.csv
+*.pdf

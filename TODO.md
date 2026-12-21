@@ -81,11 +81,11 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 
 ## 7. Qualité, sécurité, dette
 - [x] [FRONT] Encodage : aucun mojibake trouvé dans les fichiers (UTF-8) — garder la vigilance lors des éditions en masse.
-- [ ] [FRONT] **Bug** : `Dispatch` est déclaré en `const` (pas sur `window`), donc `window.Dispatch` est toujours faux dans `app.js` : le panneau d’édition / menu dispatch reste ouvert quand on change d’onglet ou qu’on se déconnecte.
-- [ ] [FRONT] **Bug** : les photos artistes (base64) sont stockées dans `localStorage` et peuvent saturer le quota ; l’écriture de `ead_donnees` (cache hors ligne) échoue alors silencieusement. Déplacer les photos (Cache API / IndexedDB) ou limiter leur nombre.
-- [ ] [FRONT] « + Run » global présélectionne le premier artiste de la liste : forcer un choix explicite.
-- [ ] [FRONT] Éviter les doubles soumissions partout (déjà fait pour l’édition dispatch et loges ; manque statut runner, attribution, cases « préparé »).
-- [ ] [FRONT] Corriger `VERSION` dans `app.js` (`2027.11.27-h`, daté dans le futur).
+- [x] [FRONT] **Bug** : `Dispatch` est déclaré en `const` (pas sur `window`), donc `window.Dispatch` est toujours faux dans `app.js` : le panneau d’édition / menu dispatch reste ouvert quand on change d’onglet ou qu’on se déconnecte.
+- [x] [FRONT] **Bug** : les photos artistes (base64) (corrigé : photos gardées en mémoire pendant la session, plus dans `localStorage` ; à réévaluer si le réseau est trop lent pour les recharger, l’option Cache API reste possible) sont stockées dans `localStorage` et peuvent saturer le quota ; l’écriture de `ead_donnees` (cache hors ligne) échoue alors silencieusement. Déplacer les photos (Cache API / IndexedDB) ou limiter leur nombre.
+- [x] [FRONT] « + Run » global présélectionne le premier artiste de la liste : forcer un choix explicite.
+- [ ] [FRONT] Éviter les doubles soumissions partout (déjà fait pour l’édition dispatch et loges ; fait pour statut runner et attribution ; reste les cases « préparé »).
+- [x] [FRONT] Corriger `VERSION` dans `app.js` (`2027.11.27-h`, daté dans le futur) : passée à `2026.12.21-a`.
 - [ ] [FRONT] Petits tests manuels de non-régression documentés (checklist de smoke test) faute de tests auto.
 - [ ] [BACK] Nettoyer `_Indispo_Runners` : lancer `reconstruireIndispoRunners` (dans `appscript/code_2026/SuggestionRunner.gs`, à lancer à la main après recopie) pour la réinscrire depuis les runs affectés. Ne jamais lancer `resetEtReinitialiserRuns` (remet tous les runners à TODO). Nettoyer aussi les incohérences de données héritées (runners orphelins/accents, valeurs 00:00 modèle, entrées `_Indispo_Runners` orphelines) — ou les rendre inoffensives côté import.
 - [x] [BACK] Mots de passe : codes personnels hachés + salés, plus de mot de passe en clair dans la feuille des comptes (`Api_Comptes.gs`).

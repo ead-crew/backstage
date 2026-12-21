@@ -1,6 +1,8 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2027.11.27-h";
+const VERSION = "2026.12.21-a";
+// Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
+const STATUTS_EN_ENVOI = new Set();
 const A = {
   jeton: localStorage.getItem("ead_jeton"),
   moi: JSON.parse(localStorage.getItem("ead_moi") || "null"),
@@ -264,14 +266,19 @@ function carteRunner(r, grande) {
 
 async function changerStatut(key, statut) {
   const r = A.donnees.runs.find(x => x.key === key);
-  if (!r || r.statut === statut) return;
+  if (!r || r.statut === statut || STATUTS_EN_ENVOI.has(key)) return;
+  STATUTS_EN_ENVOI.add(key);
   const avant = r.statut;
   r.statut = statut;
   rendre();
-  const res = await ecrire("statut", { key: r.key, artistes: r.artistes, statut });
-  if (!res.ok) r.statut = avant;
-  if (res.repris) toast("Pause terminée : tu es de nouveau en service 🟢");
-  envoyerPosition();
+  try {
+    const res = await ecrire("statut", { key: r.key, artistes: r.artistes, statut });
+    if (!res.ok) r.statut = avant;
+    if (res.repris) toast("Pause terminée : tu es de nouveau en service 🟢");
+    envoyerPosition();
+  } finally {
+    STATUTS_EN_ENVOI.delete(key);
+  }
 }
 
 // ---------- Service et position du runner ----------

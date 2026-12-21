@@ -1,6 +1,6 @@
 /* Écran Dispatch : une carte par run, zones Arrivées / Départs par artiste, choix du runner, panneau d'édition.
    Même fonctionnement que Dispatch_Index.html (Apps Script), mais les écritures passent par App.ecrire. */
-const Dispatch = (() => {
+window.Dispatch = (() => {
   const S = { jour: "", recherche: "", todo: false, alerte: false, edition: null, menu: null, rendreApres: false };
   let D = null;
   let vue = null;
@@ -204,11 +204,17 @@ const Dispatch = (() => {
       pax: r.pax, statut: r.statut, runner: estVide(r.runner) ? "" : r.runner, commentaire: r.commentaire };
   }
 
+  // Un run ne part qu'une fois à la fois : un deuxième choix pendant l'envoi est ignoré.
+  const attributionsEnCours = new Set();
+
   function attribuer(r, nom) {
+    if (attributionsEnCours.has(r.key)) return;
+    attributionsEnCours.add(r.key);
     const champs = Object.assign(champsDe(r), { runner: nom });
     r.runner = nom || "TODO";
     rendreListe();
-    App.ecrire("enregistrerRun", { key: r.key, etag: r.etag, artistes: r.artistes, champs }, nom ? nom + " attribué" : "Runner retiré");
+    App.ecrire("enregistrerRun", { key: r.key, etag: r.etag, artistes: r.artistes, champs }, nom ? nom + " attribué" : "Runner retiré")
+      .finally(() => attributionsEnCours.delete(r.key));
   }
 
   // ---------- Panneau d'édition ----------
@@ -223,7 +229,7 @@ const Dispatch = (() => {
     S.edition = { r, nouveau, modifie: false, etagOrigine: r.etag };
     const p = el("d-panneau");
     const artistesHtml = nouveau
-      ? `<label>Artiste<select id="eSheet">${D.artistes.map(a => `<option value="${esc(a.sheet)}" ${a.sheet === r.sheet ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></label>`
+      ? `<label>Artiste<select id="eSheet"><option value="" ${r.sheet ? "" : "selected"}>— Choisir un artiste —</option>${D.artistes.map(a => `<option value="${esc(a.sheet)}" ${a.sheet === r.sheet ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></label>`
       : `<div style="font-size:13px">${r.artistes.map(a => "<b>" + esc(a.nom) + "</b>").join(" + ")} <span style="color:#656d76">· ${esc(r.key)}</span></div>`;
     const runnersHtml = `<option value="">À attribuer</option>` + choixRunners(r).map(d =>
       `<option value="${esc(d.nom)}" ${d.nom === r.runner ? "selected" : ""}>${esc(d.nom)}${d.texte ? " · " + esc(d.texte) : ""}</option>`).join("");
@@ -283,6 +289,7 @@ const Dispatch = (() => {
   async function enregistrerEdition() {
     const ed = S.edition;
     const champs = lireEdition();
+    if (ed.nouveau && !el("eSheet").value) { App.toast("Choisis un artiste avant d'enregistrer.", true); return; }
     el("eOk").disabled = true;
     const res = ed.nouveau
       ? await App.ecrire("ajouterRun", { sheet: el("eSheet").value, champs }, "Run ajouté dans la fiche")
@@ -320,13 +327,20 @@ const Dispatch = (() => {
   }
 
   // Le « + » d'une colonne pré-remplit le sens et l'hôtel de l'artiste (arrivée : vers l'hôtel, départ : depuis l'hôtel).
+  // Sans artiste choisi (« + Run » global), aucun artiste n'est préselectionné : l'utilisateur doit le choisir.
   function nouveauRun(sheet, colonne) {
-    const a = D.artistes.find(x => x.sheet === sheet) || D.artistes[0];
-    const hotel = a && D.lieux.indexOf(a.hotel) !== -1 ? a.hotel : "";
+    const a = sheet ? D.artistes.find(x => x.sheet === sheet) : null;
     const depart = colonne === "DEP";
-    const lieux = depart ? [hotel, ""] : ["", hotel];
-    ouvrirEdition({ sheet: a && a.sheet, artistes: [], sens: depart ? "Départ" : "Arrivée", jour: "", pu: "", do: "",
-      lieuPu: lieux[0], lieuDo: lieux[1], pax: "", statut: D.statuts[0], runner: "", commentaire: "", alertes: [], dispos: [] }, true);
+    ouvrirEdition({ sheet: a ? a.sheet : "", artistes: [], sens: depart ? "Départ" : "Arrivée", jour: "", pu: "", do: "",
+      lieuPu: "", lieuDo: "", pax: "", statut: D.statuts[0], runner: "", commentaire: "", alertes: [], dispos: [] }, true);
+    // L'hôtel de l'artiste se pré-remplit une fois l'artiste choisi (départ : depuis l'hôtel, arrivée : vers l'hôtel).
+    const majHotel = () => {
+      const choisi = D.artistes.find(x => x.sheet === el("eSheet").value);
+      el(depart ? "eLieuPu" : "eLieuDo").value = choisi && D.lieux.indexOf(choisi.hotel) !== -1 ? choisi.hotel : "";
+      estimerDo();
+    };
+    el("eSheet").addEventListener("change", majHotel);
+    if (a) majHotel();
   }
 
   // ---------- Clics ----------

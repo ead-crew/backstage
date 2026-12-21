@@ -72,11 +72,11 @@ window.Loges = (function () {
   const photos = {};
   const file = [];
   let enCours = 0;
+  // Photos gardées en mémoire pendant la session seulement : le localStorage se remplit vite (quota).
+  // On supprime les anciennes copies stockées par les versions précédentes.
+  Object.keys(localStorage).filter(k => k.startsWith("ead_photo_")).forEach(k => localStorage.removeItem(k));
+
   function photo(id) {
-    if (!(id in photos)) {
-      const s = localStorage.getItem("ead_photo_" + id);
-      if (s) photos[id] = s;
-    }
     return photos[id];
   }
   function avatar(a, classe) {
@@ -100,7 +100,6 @@ window.Loges = (function () {
       App.api("photo", { idArtiste: id }).then(res => {
         photos[id] = res.ok && /^data:image\/[\w+.-]+;base64,[\w+/=]+$/.test(res.image || "") ? res.image : "";
         if (photos[id]) {
-          try { localStorage.setItem("ead_photo_" + id, photos[id]); } catch (e) { /* stockage plein */ }
           document.querySelectorAll(`[data-photo="${CSS.escape(id)}"]`).forEach(el => {
             el.style.backgroundImage = `url('${photos[id]}')`;
             el.textContent = "";

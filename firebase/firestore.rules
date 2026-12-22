@@ -34,7 +34,8 @@ service cloud.firestore {
 
     // ----- Contacts (téléphones et emails, séparés des artistes pour limiter les accès) -----
     match /contacts/{id} {
-      allow read: if aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges']);
+      // Runners : tous les téléphones des artistes (décision validée), pour le bouton WhatsApp.
+      allow read: if aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges', 'runner']);
       allow write: if aUn(['president', 'creation-rider', 'admin']);
     }
 

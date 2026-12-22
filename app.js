@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-h";
+const VERSION = "2026.12.22-i";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -307,6 +307,8 @@ function rendre() {
 
 // Mode test « runs depuis Firestore » : activé depuis Moi (drapeau dans localStorage). Lecture seule ; l'API reste la source de production.
 let RUNS_FS_STOP = null;
+let CONTACTS_STOP = null; // écoute des téléphones (collection contacts), mode test
+let CONTACTS_TEL = {};    // identifiant artiste -> téléphone
 function testFirestore() {
   return localStorage.getItem("ead_test_firestore") === "1";
 }
@@ -346,6 +348,12 @@ async function demarrerRunsFirestore() {
       if (A.onglet === "runs") rendre();
       rendreConduite();
     }, err => toast("Runs Firestore : " + err.message, true));
+    if (!CONTACTS_STOP) CONTACTS_STOP = Donnees.ecouter(db.collection("contacts"), snap => {
+      CONTACTS_TEL = {};
+      snap.documents.forEach(c => { if (c.tel) CONTACTS_TEL[c.id] = c.tel; });
+      if (A.onglet === "runs") rendre();
+      rendreConduite();
+    }, err => toast("Téléphones : " + err.message, true));
   } catch (err) {
     toast("Runs Firestore : " + err.message, true);
   }
@@ -355,6 +363,25 @@ function arreterRunsFirestore() {
   if (RUNS_FS_STOP) RUNS_FS_STOP();
   RUNS_FS_STOP = null;
   A.runsFs = null;
+  if (CONTACTS_STOP) CONTACTS_STOP();
+  CONTACTS_STOP = null;
+  CONTACTS_TEL = {};
+}
+
+// Numéro français 06… converti en 336… pour le lien WhatsApp.
+function lienWhatsapp(tel) {
+  let c = String(tel).replace(/[^\d+]/g, "");
+  if (c.startsWith("00")) c = c.slice(2);
+  else if (c.startsWith("0")) c = "33" + c.slice(1);
+  return "https://wa.me/" + c.replace(/^\+/, "");
+}
+
+// Un bouton WhatsApp par artiste du run qui a un numéro (mode test).
+function boutonsWhatsapp(r) {
+  if (!testFirestore()) return "";
+  const liens = r.artistes.filter(a => CONTACTS_TEL[a.idArtiste]).map(a =>
+    `<a class="bouton" href="${esc(lienWhatsapp(CONTACTS_TEL[a.idArtiste]))}" target="_blank" rel="noopener">💬 ${esc(a.nom)}</a>`);
+  return liens.length ? `<div class="etapes">${liens.join("")}</div>` : "";
 }
 
 function bandeauTest() {
@@ -416,6 +443,7 @@ function carteRunner(r, grande) {
     <div class="rlieu">🏁 ${esc(court(r.lieuDo) || "?")}${r.lieuDo ? `<a href="${esc(lienItineraire(r.lieuDo))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
     <div class="rinfo">🎤 <b>${esc(r.artistes.map(a => a.nom).join(" + "))}</b>${r.pax ? " · " + esc(r.pax) + " pers." : ""}</div>
     ${r.commentaire ? `<div class="rcom">💬 ${esc(r.commentaire)}</div>` : ""}
+    ${annule ? "" : boutonsWhatsapp(r)}
     ${etapes}
   </div>`;
 }

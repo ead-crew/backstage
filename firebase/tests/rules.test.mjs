@@ -17,7 +17,7 @@ const ROLES = ["president", "creation-rider", "admin", "dispatch-run", "loges", 
 // Qui lit quoi (les autres rôles sont refusés).
 const LECTURE = {
   artistes: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "media"],
-  contacts: ["president", "creation-rider", "admin", "dispatch-run", "loges"],
+  contacts: ["president", "creation-rider", "admin", "dispatch-run", "loges", "runner"],
   riders: ["loges", "creation-rider", "president", "admin", "cuisine"],
   runs: ["dispatch-run", "creation-rider", "president", "admin", "loges", "cuisine"],
   inventaire: ["creation-rider", "admin", "loges", "president", "cuisine"],
@@ -180,7 +180,13 @@ describe("Cas particuliers", () => {
     await assertFails(getDoc(doc(db, "runs", "r1")));
   });
 
-  it("téléphones d'un run : même le runner de ce run ne les lit pas (décision : pas d'accès runner)", async () => {
+  it("téléphones : un runner lit les contacts de tous les artistes (décision validée)", async () => {
+    const db = connecte(["runner"], "Runner 2");
+    await assertSucceeds(getDoc(doc(db, "contacts", "a1")));
+    await assertSucceeds(getDocs(collection(db, "contacts")));
+  });
+
+  it("téléphones d'un run : la sous-collection par run reste réservée au dispatch, loges et admin", async () => {
     const db = connecte(["runner"], "Runner 1");
     await assertFails(getDoc(doc(db, "runs", "r1", "contact", "artistes")));
     await assertFails(getDocs(collection(db, "runs", "r1", "contact")));

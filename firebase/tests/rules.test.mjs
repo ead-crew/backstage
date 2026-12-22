@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, addDoc, collection } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, updateDoc, addDoc, collection, query, where } from "firebase/firestore";
 
 const ici = dirname(fileURLToPath(import.meta.url));
 const REGLES = readFileSync(join(ici, "..", "firestore.rules"), "utf8");
@@ -161,6 +161,16 @@ describe("Cas particuliers", () => {
   it("runner : ne lit pas le run d'un autre runner", async () => {
     const db = connecte(["runner"], "Runner 1");
     await assertFails(getDoc(doc(db, "runs", "r2")));
+  });
+
+  it("runner : la requête de l'écran runner (ses runs, filtrés) est acceptée", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertSucceeds(getDocs(query(collection(db, "runs"), where("runner", "==", "Runner 1"))));
+  });
+
+  it("runner : une liste de tous les runs (sans filtre) est refusée", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertFails(getDocs(collection(db, "runs")));
   });
 
   it("runner sans nom de runner : ne lit aucun run", async () => {

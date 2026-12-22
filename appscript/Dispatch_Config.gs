@@ -85,13 +85,13 @@ const DISP_CFG = {
   STATUT_ANNULE: "Run annulé",
   SENS: ["Arrivée", "Départ"],
 
-  // Seule chose à changer d'une édition à l'autre.
+  // Seule chose à changer d'une édition à l'autre. 2027 : jeudi 22 (attribution des runs), festival vendredi 23 et samedi 24 juillet.
   JOURS_FESTIVAL: {
-    jeudi: "2026-07-23",
-    vendredi: "2026-07-24",
-    samedi: "2026-07-25",
-    dimanche: "2026-07-26",
-    lundi: "2026-07-27"
+    jeudi: "2027-07-22",
+    vendredi: "2027-07-23",
+    samedi: "2027-07-24",
+    dimanche: "2027-07-25",
+    lundi: "2027-07-26"
   },
   // Une journée festival va de 06:00 à 06:00 : un pick-up à 02:00 est affiché avec la soirée de la veille.
   HEURE_DEBUT_JOURNEE: 6,

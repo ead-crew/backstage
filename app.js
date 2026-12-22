@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-c";
+const VERSION = "2026.12.22-d";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -226,6 +226,7 @@ function seDeconnecter(expiree) {
   ["ead_jeton", "ead_moi", "ead_donnees", "ead_onglet", "ead_push", "ead_push_erreur"].forEach(k => localStorage.removeItem(k));
   Object.assign(A, { jeton: null, moi: null, donnees: null, onglet: "" });
   ETAT_BASE = "";
+  arreterRunsFirestore();
   deconnecterFirestore();
   clearInterval(A.minuteur);
   clearInterval(GEO.minuteur);
@@ -254,6 +255,7 @@ function lancer() {
   if (A.donnees) rendre();
   else $("#vue").innerHTML = `<div class="vide">Chargement…</div>`;
   rafraichir();
+  demarrerRunsFirestore();
   clearInterval(A.minuteur);
   A.minuteur = setInterval(sonder, (CFG.POLL_SECONDES || 15) * 1000);
   activerNotifs(true);
@@ -279,20 +281,77 @@ function rendre() {
 
 // ---------- Écran runner ----------
 
+// Mode test « runs depuis Firestore » : activé depuis Moi (drapeau dans localStorage). Lecture seule ; l'API reste la source de production.
+let RUNS_FS_STOP = null;
+function testFirestore() {
+  return localStorage.getItem("ead_test_firestore") === "1";
+}
+
+// Runs du runner affichés : API (production) ou Firestore (mode test).
+function runsDuRunner() {
+  if (testFirestore()) return (A.runsFs || []).filter(r => r.runner === A.moi.runner);
+  return A.donnees.runs.filter(r => r.runner === A.moi.runner);
+}
+
+// Document Firestore -> forme attendue par l'écran runner (mêmes noms que l'API).
+function runFsVersApp(d) {
+  return {
+    key: d.id,
+    jour: d.jour || "",
+    pu: d.pu || "",
+    do: d.do || "",
+    lieuPu: d.lieuPu || "",
+    lieuDo: d.lieuDo || "",
+    pax: d.pax ? String(d.pax) : "",
+    statut: d.statut || "",
+    runner: d.runner || "",
+    commentaire: d.commentaire || "",
+    artistes: (d.artistes || []).map(a => ({ nom: a.nom || "", sheet: a.sheet || "", idArtiste: a.idArtiste || "" })),
+    debutMs: d.date && d.date.toMillis ? d.date.toMillis() : null
+  };
+}
+
+// Écoute en direct des runs du runner dans Firestore. Les règles ne donnent que ses propres runs.
+async function demarrerRunsFirestore() {
+  if (!testFirestore() || !A.moi || !A.moi.runner || RUNS_FS_STOP) return;
+  try {
+    const db = await firestoreOuvert();
+    if (!db || RUNS_FS_STOP) return;
+    RUNS_FS_STOP = Donnees.ecouter(db.collection("runs").where("runner", "==", A.moi.runner), snap => {
+      A.runsFs = snap.documents.map(runFsVersApp);
+      if (A.onglet === "runs") rendre();
+      rendreConduite();
+    }, err => toast("Runs Firestore : " + err.message, true));
+  } catch (err) {
+    toast("Runs Firestore : " + err.message, true);
+  }
+}
+
+function arreterRunsFirestore() {
+  if (RUNS_FS_STOP) RUNS_FS_STOP();
+  RUNS_FS_STOP = null;
+  A.runsFs = null;
+}
+
+function bandeauTest() {
+  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Lecture seule : les statuts ne se modifient pas depuis ce mode.</div></div>`;
+}
+
 function rendreRunner() {
   const d = A.donnees;
   if (!A.moi.runner) {
     $("#vue").innerHTML = `<div class="vide">Ton compte n'est relié à aucun runner.<br>Demande au dispatch de remplir la colonne « Runner » de ton compte.</div>`;
     return;
   }
-  const runs = d.runs.filter(r => r.runner === A.moi.runner).sort(parDebut);
+  const runs = runsDuRunner().sort(parDebut);
   const actifs = runs.filter(r => r.statut !== "Terminé" && r.statut !== "Run annulé");
   const finis = runs.filter(r => actifs.indexOf(r) === -1);
   if (!runs.length) {
-    $("#vue").innerHTML = barreService() + `<div class="vide">Aucun run pour toi pour l'instant.<br>Tu recevras une notification dès qu'on t'en attribue un.</div>`;
+    const attente = testFirestore() && !A.runsFs ? "Chargement des runs depuis Firestore…" : "Aucun run pour toi pour l'instant.<br>Tu recevras une notification dès qu'on t'en attribue un.";
+    $("#vue").innerHTML = (testFirestore() ? bandeauTest() : "") + barreService() + `<div class="vide">${attente}</div>`;
     return;
   }
-  let html = barreService();
+  let html = (testFirestore() ? bandeauTest() : "") + barreService();
   if (actifs.length) {
     html += `<div class="titre-section">Prochain run</div>` + carteRunner(actifs[0], true);
     if (actifs.length > 1) html += `<div class="titre-section">Ensuite</div>` + actifs.slice(1).map(r => carteRunner(r, false)).join("");
@@ -306,7 +365,7 @@ function rendreRunner() {
 function carteRunner(r, grande) {
   const annule = r.statut === "Run annulé";
   const idx = ETAPES.findIndex(e => e[0] === r.statut);
-  const etapes = annule ? `<div class="rinfo"><b>Run annulé</b></div>` : `<div class="etapes">${ETAPES.map(([statut, libelle], i) =>
+  const etapes = testFirestore() ? "" : annule ? `<div class="rinfo"><b>Run annulé</b></div>` : `<div class="etapes">${ETAPES.map(([statut, libelle], i) =>
     `<button data-statut="${statut}" data-key="${esc(r.key)}" class="${i <= idx ? "fait" : i === idx + 1 ? "prochain" : ""}">${libelle}</button>`).join("")}</div>`;
   const quand = r.debutMs ? dans(r.debutMs) : "";
   return `<div class="rcarte ${grande ? "grande" : ""} ${annule ? "annule" : ""}">
@@ -438,7 +497,7 @@ function rendreConduite() {
     el.id = "conduite";
     document.body.appendChild(el);
   }
-  const runs = A.donnees.runs.filter(r => r.runner === A.moi.runner && r.statut !== "Terminé" && r.statut !== "Run annulé").sort(parDebut);
+  const runs = runsDuRunner().filter(r => r.statut !== "Terminé" && r.statut !== "Run annulé").sort(parDebut);
   const ecran = !("wakeLock" in navigator) ? "⚠️ Ce téléphone ne peut pas garder l'écran allumé tout seul : désactive la mise en veille automatique."
     : CONDUITE.verrou ? "🔆 L'écran reste allumé." : "Touche l'écran pour le garder allumé.";
   el.innerHTML = `<div class="conduite-tete"><b>🚗 Mode conduite</b><button class="bouton gris" data-conduite="0">Quitter</button></div>
@@ -492,13 +551,25 @@ function rendreMoi() {
         <button class="bouton gris" data-export="exportRepas">🍽️ Repas par jour</button></div>
       <div class="info" id="mExports"></div></div>` : ""}
     <div class="bloc moi"><b>🗄️ Base de données</b><div class="info" id="mBase">${esc(ETAT_BASE || "Appuie sur « Tester » pour vérifier la liaison avec la base.")}</div>
-      <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button></div></div>
+      <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button>
+        <button class="bouton gris" id="mRunsTest">${testFirestore() ? "Désactiver" : "Activer"} les runs Firestore (test)</button></div></div>
     <div class="bloc moi"><b>🛠️ Ça bugge ?</b><div class="info">Recharge l'appli en effaçant les fichiers gardés sur le téléphone (tes runs et ta connexion sont conservés).</div>
       <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
       <div class="info">${esc(CFG.FESTIVAL)} · version ${esc(VERSION)}</div></div>`;
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
+  // Mode test : lit les runs depuis Firestore en lecture seule. Réservé aux tests avant la bascule de production.
+  $("#mRunsTest").onclick = () => {
+    if (testFirestore()) {
+      localStorage.removeItem("ead_test_firestore");
+      arreterRunsFirestore();
+    } else {
+      localStorage.setItem("ead_test_firestore", "1");
+      demarrerRunsFirestore();
+    }
+    rendreMoi();
+  };
   $("#mBaseTester").onclick = async () => {
     $("#mBase").textContent = "Test en cours…";
     ETAT_BASE = await etatBaseFirestore();

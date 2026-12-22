@@ -5,7 +5,8 @@
   "description": "Règles Firestore EAD Backstage 2027 et tests par rôle (émulateur). Pas de build : l'app PWA ne dépend pas de ce dossier.",
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project ead-backstage-test \"node --test tests/rules.test.mjs\""
+    "test": "firebase emulators:exec --only firestore --project ead-backstage-test \"node --test tests/rules.test.mjs\"",
+    "test:import": "node --test tests/import_convert.test.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

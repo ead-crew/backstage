@@ -20,10 +20,31 @@ function apiAbonnerPush_(user, jeton) {
   if (!jeton || jeton.length > 400) return { ok: false, message: "Jeton de notification invalide." };
   const props = PropertiesService.getScriptProperties();
   const cle = apiClePush_(user.nom);
+  // Un appareil ne reçoit que les notifications du dernier compte connecté : on retire son jeton des autres comptes
+  // (cas d'une déconnexion faite hors réseau).
+  apiRetirerJetonPush_(props, jeton, cle);
   const jetons = JSON.parse(props.getProperty(cle) || "[]").filter(j => j !== jeton);
   jetons.unshift(jeton);
   props.setProperty(cle, JSON.stringify(jetons.slice(0, API_JETONS_MAX)));
   return { ok: true };
+}
+
+// Déconnexion : le jeton de cet appareil est retiré de tous les comptes.
+function apiDesabonnerPush_(jeton) {
+  if (!jeton || jeton.length > 400) return { ok: true };
+  apiRetirerJetonPush_(PropertiesService.getScriptProperties(), jeton, null);
+  return { ok: true };
+}
+
+// Retire un jeton des listes « API_PUSH_ » de tous les comptes, sauf la clé « sauf » (ou aucune si null).
+function apiRetirerJetonPush_(props, jeton, sauf) {
+  const toutes = props.getProperties();
+  Object.keys(toutes).forEach(k => {
+    if (k.indexOf("API_PUSH_") !== 0 || k === sauf) return;
+    const jetons = JSON.parse(toutes[k] || "[]");
+    const garder = jetons.filter(j => j !== jeton);
+    if (garder.length !== jetons.length) props.setProperty(k, JSON.stringify(garder));
+  });
 }
 
 function apiClePush_(nom) {

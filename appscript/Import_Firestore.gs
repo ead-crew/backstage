@@ -60,11 +60,12 @@ function importContactDoc_(a) {
 }
 
 // Téléphones des artistes d'un run : runs/{id}/contact/artistes. Lisible seulement par le runner de ce run (règles).
-// telParArtiste : identifiant artiste (ID normalisé) -> fiche artiste.
-function importContactsRunDoc_(r, telParArtiste) {
+// telParFiche : nom de feuille (fiche artiste) -> fiche. Un membre de run porte l'identifiant de sa ligne, pas celui de l'artiste :
+// on le rattache à sa fiche par le nom de la feuille.
+function importContactsRunDoc_(r, telParFiche) {
   return {
     liste: r.artistes.map(m => {
-      const fiche = telParArtiste[importIdDoc_(m.id)] || {};
+      const fiche = telParFiche[m.sheet] || {};
       return { nom: m.nom || "", tel: fiche.tel || "" };
     })
   };
@@ -113,14 +114,16 @@ function importPreparer_() {
   const docs = [];
   const anomalies = [];
   const vus = {};
-  const telParArtiste = {};
+  const telParFiche = {};
+  const idParFiche = {};
 
   artistes.forEach(a => {
     const id = importIdDoc_(a.idArtiste);
     if (!id) return anomalies.push({ bloquante: true, texte: "Fiche « " + a.sheet + " » : identifiant artiste vide." });
     if (vus[id]) anomalies.push({ bloquante: true, texte: "Identifiant artiste en double : " + id + " (fiches « " + vus[id] + " » et « " + a.sheet + " »)." });
     vus[id] = a.sheet;
-    telParArtiste[id] = a;
+    telParFiche[a.sheet] = a;
+    idParFiche[a.sheet] = id;
     docs.push({ chemin: "artistes/" + id, donnees: importArtisteDoc_(a) });
     docs.push({ chemin: "contacts/" + id, donnees: importContactDoc_(a) });
   });
@@ -135,8 +138,10 @@ function importPreparer_() {
     if (r.incoherent) anomalies.push({ bloquante: true, texte: "Run partagé aux valeurs différentes entre fiches " + ou + " : aligne-les avant l'import." });
     if (r.puMin !== null && r.puMin < DISP_CFG.HEURE_DEBUT_JOURNEE * 60) anomalies.push({ bloquante: false, texte: "Pick-up après minuit " + ou + " : à relire." });
     if (d.lieuPu && !refs.adresses[d.lieuPu] && refs.lieux.indexOf(d.lieuPu) === -1) anomalies.push({ bloquante: false, texte: "Lieu inconnu « " + d.lieuPu + " » " + ou + "." });
+    // Dans le run, « idArtiste » doit être l'identifiant de l'artiste (fiche), pas celui de la ligne de run.
+    d.artistes = d.artistes.map(m => ({ idArtiste: idParFiche[m.sheet] || "", nom: m.nom, sheet: m.sheet }));
     docs.push({ chemin: "runs/" + id, donnees: d });
-    docs.push({ chemin: "runs/" + id + "/contact/artistes", donnees: importContactsRunDoc_(r, telParArtiste) });
+    docs.push({ chemin: "runs/" + id + "/contact/artistes", donnees: importContactsRunDoc_(r, telParFiche) });
   });
 
   Object.keys(refs.runners).forEach(nom => {

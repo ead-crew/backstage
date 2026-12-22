@@ -67,12 +67,16 @@ describe("Fiches artistes et contacts", () => {
 });
 
 describe("Téléphones par run (runs/{id}/contact/artistes)", () => {
+  // Fiches indexées par nom de feuille (sheet), comme dans importPreparer_.
   const fiches = {
-    "a1": { idArtiste: "a1", nom: "Artiste 1", tel: "0600000000", infosContact: "Manager" },
-    "a2": { idArtiste: "a2", nom: "Artiste 2", tel: "" }
+    "Fiche 1": { idArtiste: "a1", sheet: "Fiche 1", nom: "Artiste 1", tel: "0600000000", infosContact: "Manager" },
+    "Fiche 2": { idArtiste: "a2", sheet: "Fiche 2", nom: "Artiste 2", tel: "" }
   };
-  // Forme d'un run après analyse : artistes avec id, nom et fiche.
-  const run = { key: "RUN-1", artistes: [{ id: "a1", nom: "Artiste 1", sheet: "Fiche 1" }, { id: "a2", nom: "Artiste 2", sheet: "Fiche 2" }] };
+  // Membres d'un run tels que produits par l'analyse : id = identifiant de LIGNE (pas celui de l'artiste).
+  const run = { key: "RUN-1", artistes: [
+    { id: "a1-R001", nom: "Artiste 1", sheet: "Fiche 1" },
+    { id: "a2-R001", nom: "Artiste 2", sheet: "Fiche 2" }
+  ] };
 
   it("un seul document avec une liste nom + téléphone", () => {
     assert.deepEqual(f.importContactsRunDoc_(run, fiches), {
@@ -80,13 +84,18 @@ describe("Téléphones par run (runs/{id}/contact/artistes)", () => {
     });
   });
 
+  it("le téléphone est retrouvé par la feuille, même si l'identifiant de ligne n'est pas celui de l'artiste", () => {
+    const d = f.importContactsRunDoc_({ artistes: [{ id: "QOM1-R001", nom: "Artiste 1", sheet: "Fiche 1" }] }, fiches);
+    assert.deepEqual(d, { liste: [{ nom: "Artiste 1", tel: "0600000000" }] });
+  });
+
   it("n'emporte ni email ni infos de contact", () => {
     const d = f.importContactsRunDoc_(run, fiches);
     assert.ok(!JSON.stringify(d).includes("Manager"));
   });
 
-  it("artiste absent de la table : téléphone vide, pas d'erreur", () => {
-    assert.deepEqual(f.importContactsRunDoc_({ artistes: [{ id: "zz", nom: "Inconnu" }] }, fiches), {
+  it("fiche absente : téléphone vide, pas d'erreur", () => {
+    assert.deepEqual(f.importContactsRunDoc_({ artistes: [{ id: "zz", nom: "Inconnu", sheet: "Inconnue" }] }, fiches), {
       liste: [{ nom: "Inconnu", tel: "" }]
     });
   });

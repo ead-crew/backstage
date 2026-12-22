@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-j";
+const VERSION = "2026.12.22-k";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -379,13 +379,16 @@ function telInternational(tel) {
 const ICONE_SMS = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>';
 const ICONE_TEL = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>';
 
-// Une ligne par artiste. En mode test, si le numéro est connu : bouton SMS et bouton appel à droite.
+// Une ligne par artiste. En mode test, si le numéro est connu : message et appel WhatsApp à droite.
+// Toutes les communications passent par WhatsApp. WhatsApp n'a pas de lien qui lance directement un appel :
+// le lien ouvre la conversation, et l'appel se lance depuis l'icône d'appel de WhatsApp.
 function lignesArtistes(r, annule) {
   return r.artistes.map(a => {
     const tel = testFirestore() && !annule ? CONTACTS_TEL[a.idArtiste] : "";
-    const actions = tel ? `<span class="actions">` +
-      `<a class="ico" href="sms:${esc(telInternational(tel))}" aria-label="Envoyer un SMS à ${esc(a.nom)}" title="SMS">${ICONE_SMS}</a>` +
-      `<a class="ico" href="tel:${esc(telInternational(tel))}" aria-label="Appeler ${esc(a.nom)}" title="Appeler">${ICONE_TEL}</a>` +
+    const lien = tel ? "https://wa.me/" + telInternational(tel).replace(/^\+/, "") : "";
+    const actions = lien ? `<span class="actions">` +
+      `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Message WhatsApp à ${esc(a.nom)}" title="Message WhatsApp">${ICONE_SMS}</a>` +
+      `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Appel WhatsApp à ${esc(a.nom)}" title="Appel WhatsApp">${ICONE_TEL}</a>` +
       `</span>` : "";
     return `<div class="rartiste"><span class="rinfo">🎤 <b>${esc(a.nom)}</b></span>${actions}</div>`;
   }).join("");

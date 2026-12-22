@@ -5,16 +5,16 @@ Cocher `[x]` quand le point est vérifié. Noter la date, l'appareil (Android / 
 
 ## 0. Avant de tester
 
-- [ ] Le projet Apps Script en service a été recopié depuis `appscript/` (et `code_2026/`) **et une nouvelle version du déploiement Web App a été publiée**. Sans nouvelle version, les corrections serveur ne sont pas actives.
-- [ ] `app.js` affiche la version `2026.12.22-a` dans l'écran « Moi » (bas de page). Sinon, faire « ⟳ Recharger complètement ».
-- [ ] Des comptes de test existent : un runner, un compte loges, un compte dispatch, et deux comptes runner (A et B) pour les tests de notifications.
+- [x] Le projet Apps Script en service a été recopié depuis `appscript/` (et `code_2026/`) **et une nouvelle version du déploiement Web App a été publiée**. Sans nouvelle version, les corrections serveur ne sont pas actives.
+- [x] `app.js` affiche la version `2026.12.22-a` dans l'écran « Moi » (bas de page). Sinon, faire « ⟳ Recharger complètement ».
+- [x] Des comptes de test existent : un runner, un compte loges, un compte dispatch, et deux comptes runner (A et B) pour les tests de notifications.
 
 ## 1. Connexion et session
 
-- [ ] Connexion avec prénom et code personnel : l'onglet correspondant au rôle s'affiche.
-- [ ] Code faux : message « Nom ou code incorrect. », pas de connexion.
-- [ ] Déconnexion (« Se déconnecter » dans « Moi ») : retour à l'écran de connexion, le prénom reste prérempli.
-- [ ] Rechargement de la page après connexion : on reste connecté.
+- [x] Connexion avec prénom et code personnel : l'onglet correspondant au rôle s'affiche.
+- [x] Code faux : message « Nom ou code incorrect. », pas de connexion.
+- [x] Déconnexion (« Se déconnecter » dans « Moi ») : retour à l'écran de connexion, le prénom reste prérempli.
+- [x] Rechargement de la page après connexion : on reste connecté.
 
 ## 2. Position GPS du runner (corrigé en lot 0)
 
@@ -54,7 +54,9 @@ Ordinateur, classeur 2026 (copie de test).
 - [ ] **Dispatch** : tableau arrivées/départs, filtres, attribution d'un runner, création d'un run, édition d'un run, « ✉️ runs » (FR et EN).
 - [ ] **Loges** : mouvements du jour, fiche artiste (onglets), cases « préparé » du rider, ajout et suppression de produit, photo.
 - [ ] **Carte** : runners, lieux, liste ; message clair si la carte ne charge pas.
-- [ ] **Moi** : « Tester » les notifications ; exports « 🚗 Immatriculations » et « 🍽️ Repas par jour » créent un PDF et un Google Doc.
+- [ ] **Moi** : « Tester » les notifications.
+- [x] **Moi** : export « 🍽️ Repas par jour » crée un PDF et un Google Doc (vérifié).
+- [ ] **Moi** : export « 🚗 Immatriculations » **reporté** : il faut d'abord une case dédiée aux plaques dans les fiches artiste (voir `TODO.md`, lot 3).
 - [ ] Recharge « ⟳ » de l'entête et « Recharger complètement » : l'appli revient, la connexion est conservée.
 
 ## 6. Réseau faible et hors ligne

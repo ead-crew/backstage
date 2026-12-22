@@ -96,6 +96,11 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [x] [DATA] **Gare de Nantes** : adresse côté sud. Code corrigé (`Dispatch_Config.gs`, `runs_2027/Runs_Config.gs`) avec les coordonnées de la Gare Sud (`47.2159774, -1.5420802`). **Reste à faire à la main** : mettre la même valeur dans l’onglet `_Lieux` du classeur (les défauts ne s’appliquent qu’à l’installation) puis vérifier `_Trajets`.
 - [ ] [REPO] Marquer `prototype_2027/app_github/` comme obsolète (copie de `backstage/`, voir §7).
 
+## Lot 3 — exports (à compléter avant le gel)
+
+- [ ] [BACK/DATA] **Immatriculations : case dédiée dans chaque fiche artiste.** Il faut créer une section (plaque, modèle, conducteur, jours) dans les fiches, aux colonnes Z à AC, lignes 17 à 26 (voir `IMMAT` dans `Dispatch_Config.gs`), puis la remplir artiste par artiste. Aujourd’hui cette section n’existe pas : l’export « 🚗 Immatriculations » répond « Aucune immatriculation d’artiste dans les fiches ». Les plaques de `_Runners` ne sortent pas non plus tant qu’aucun artiste n’a de plaque : à corriger (liste des runners même sans plaque d’artiste).
+- [x] [BACK] Export « 🍽️ Repas par jour » : vérifié sur le classeur de test (PDF et Google Doc créés). Correction `expTitre_` (erreur « reading 'setHeading' ») dans `Exports_Serveur.gs`.
+
 ## 1. Fondations données & API (bloquant)
 - [ ] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`.
 - [ ] [BACK] Ajouter les colonnes calculées utiles : « ⚠️ Alertes » (runner manquant, conflit + trajet à vide, indispo, dépassement places, champ manquant) et « 💡 Runners dispo ».

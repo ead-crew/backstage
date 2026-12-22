@@ -180,29 +180,10 @@ describe("Cas particuliers", () => {
     await assertFails(getDoc(doc(db, "runs", "r1")));
   });
 
-  it("téléphones d'un run : le runner de ce run les lit", async () => {
+  it("téléphones d'un run : même le runner de ce run ne les lit pas (décision : pas d'accès runner)", async () => {
     const db = connecte(["runner"], "Runner 1");
-    await assertSucceeds(getDoc(doc(db, "runs", "r1", "contact", "artistes")));
-  });
-
-  it("téléphones d'un run : l'écoute de toute la sous-collection (ce que fait l'app) est acceptée pour le runner du run", async () => {
-    const db = connecte(["runner"], "Runner 1");
-    await assertSucceeds(getDocs(collection(db, "runs", "r1", "contact")));
-  });
-
-  it("téléphones d'un run : l'écoute de la sous-collection d'un autre run est refusée", async () => {
-    const db = connecte(["runner"], "Runner 1");
-    await assertFails(getDocs(collection(db, "runs", "r2", "contact")));
-  });
-
-  it("téléphones d'un run : un autre runner ne les lit pas", async () => {
-    const db = connecte(["runner"], "Runner 1");
-    await assertFails(getDoc(doc(db, "runs", "r2", "contact", "artistes")));
-  });
-
-  it("téléphones d'un run : un runner sans nom de runner ne les lit pas", async () => {
-    const db = connecte(["runner"], "");
     await assertFails(getDoc(doc(db, "runs", "r1", "contact", "artistes")));
+    await assertFails(getDocs(collection(db, "runs", "r1", "contact")));
   });
 
   it("téléphones d'un run : dispatch, loges et admin les lisent ; cuisine et média non", async () => {

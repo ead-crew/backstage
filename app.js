@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-g";
+const VERSION = "2026.12.22-h";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -343,7 +343,6 @@ async function demarrerRunsFirestore() {
     if (!db || RUNS_FS_STOP) return;
     RUNS_FS_STOP = Donnees.ecouter(db.collection("runs").where("runner", "==", A.moi.runner), snap => {
       A.runsFs = snap.documents.map(runFsVersApp);
-      suivreContactsRuns(db, A.runsFs);
       if (A.onglet === "runs") rendre();
       rendreConduite();
     }, err => toast("Runs Firestore : " + err.message, true));
@@ -356,69 +355,10 @@ function arreterRunsFirestore() {
   if (RUNS_FS_STOP) RUNS_FS_STOP();
   RUNS_FS_STOP = null;
   A.runsFs = null;
-  arreterContactsRuns();
-}
-
-// Téléphones des artistes de chaque run du runner (runs/{id}/contact/artistes), mode test seulement.
-const CONTACTS_FS = { arret: {}, liste: {}, erreur: {} };
-
-function suivreContactsRuns(db, runs) {
-  const ids = new Set(runs.map(r => r.key));
-  Object.keys(CONTACTS_FS.arret).forEach(id => {
-    if (ids.has(id)) return;
-    CONTACTS_FS.arret[id]();
-    delete CONTACTS_FS.arret[id];
-    delete CONTACTS_FS.liste[id];
-    delete CONTACTS_FS.erreur[id];
-  });
-  ids.forEach(id => {
-    if (CONTACTS_FS.arret[id]) return;
-    CONTACTS_FS.arret[id] = Donnees.ecouter(db.collection("runs").doc(id).collection("contact"), snap => {
-      CONTACTS_FS.liste[id] = (snap.documents[0] && snap.documents[0].liste) || [];
-      delete CONTACTS_FS.erreur[id];
-      if (A.onglet === "runs") rendre();
-      rendreConduite();
-    }, err => {
-      CONTACTS_FS.erreur[id] = err.message;
-      console.warn("Téléphones du run " + id + " : " + err.message);
-      if (A.onglet === "runs") rendre();
-    });
-  });
-}
-
-function arreterContactsRuns() {
-  Object.values(CONTACTS_FS.arret).forEach(stop => stop());
-  CONTACTS_FS.arret = {};
-  CONTACTS_FS.liste = {};
-  CONTACTS_FS.erreur = {};
-}
-
-// Diagnostic affiché en mode test : combien de runs ont un numéro chargé, ou l'erreur de lecture.
-function etatContacts() {
-  const erreurs = Object.values(CONTACTS_FS.erreur);
-  if (erreurs.length) return "Téléphones : erreur de lecture (" + erreurs[0] + ")";
-  const avec = Object.values(CONTACTS_FS.liste).filter(l => l.some(c => c.tel)).length;
-  return "Téléphones chargés pour " + avec + " run(s) sur " + Object.keys(CONTACTS_FS.arret).length + ".";
-}
-
-// Bouton WhatsApp par artiste du run (numéro français 06… converti en 336…).
-function lienWhatsapp(tel) {
-  let c = String(tel).replace(/[^\d+]/g, "");
-  if (c.startsWith("00")) c = c.slice(2);
-  else if (c.startsWith("0")) c = "33" + c.slice(1);
-  return "https://wa.me/" + c.replace(/^\+/, "");
-}
-
-function boutonsWhatsapp(r) {
-  if (!testFirestore()) return "";
-  const liste = (CONTACTS_FS.liste[r.key] || []).filter(c => c.tel);
-  if (!liste.length) return "";
-  return `<div class="etapes">${liste.map(c =>
-    `<a class="bouton" href="${esc(lienWhatsapp(c.tel))}" target="_blank" rel="noopener">💬 ${esc(c.nom)}</a>`).join("")}</div>`;
 }
 
 function bandeauTest() {
-  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Les boutons de statut n'écrivent que dans Firestore : le classeur et la production ne bougent pas.</div><div class="info">${esc(etatContacts())}</div></div>`;
+  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Les boutons de statut n'écrivent que dans Firestore : le classeur et la production ne bougent pas.</div></div>`;
 }
 
 // Mode test : le statut est écrit dans Firestore seulement (pas d'appel à l'API, donc pas de classeur modifié).
@@ -476,7 +416,6 @@ function carteRunner(r, grande) {
     <div class="rlieu">🏁 ${esc(court(r.lieuDo) || "?")}${r.lieuDo ? `<a href="${esc(lienItineraire(r.lieuDo))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
     <div class="rinfo">🎤 <b>${esc(r.artistes.map(a => a.nom).join(" + "))}</b>${r.pax ? " · " + esc(r.pax) + " pers." : ""}</div>
     ${r.commentaire ? `<div class="rcom">💬 ${esc(r.commentaire)}</div>` : ""}
-    ${annule ? "" : boutonsWhatsapp(r)}
     ${etapes}
   </div>`;
 }

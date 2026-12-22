@@ -58,11 +58,9 @@ service cloud.firestore {
     }
 
     // ----- Téléphones des artistes d'un run (runs/{id}/contact/artistes) -----
-    // Le runner ne voit que les téléphones des runs qui lui sont attribués. get() lit le run sans repasser par ces règles.
+    // Les runners n'y ont pas accès (décision validée). Lecture : dispatch, loges, président, creation-rider, admin.
     match /runs/{idRun}/contact/{doc} {
-      allow read: if aUn(['dispatch-run', 'creation-rider', 'president', 'admin', 'loges'])
-        || (aUn(['runner']) && 'runner' in request.auth.token && request.auth.token.runner != ''
-            && get(/databases/$(database)/documents/runs/$(idRun)).data.runner == request.auth.token.runner);
+      allow read: if aUn(['dispatch-run', 'creation-rider', 'president', 'admin', 'loges']);
       allow write: if aUn(['dispatch-run', 'creation-rider', 'admin']);
     }
 

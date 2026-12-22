@@ -49,8 +49,6 @@ const SEED = {
   "riders/a1": { produits: [{ nom: "Eau", prepare: false }] },
   "runs/r1": { runner: "Runner 1", statut: "A faire" },
   "runs/r2": { runner: "Runner 2", statut: "A faire" },
-  "runs/r1/contact/artistes": { liste: [{ nom: "Artiste 1", tel: "+33600000000" }] },
-  "runs/r2/contact/artistes": { liste: [{ nom: "Artiste 2", tel: "+33611111111" }] },
   "inventaire/i1": { nom: "Eau" },
   "runners/x1": { nom: "Runner 1" },
   "todos/t1": { texte: "Test" },
@@ -184,25 +182,6 @@ describe("Cas particuliers", () => {
     const db = connecte(["runner"], "Runner 2");
     await assertSucceeds(getDoc(doc(db, "contacts", "a1")));
     await assertSucceeds(getDocs(collection(db, "contacts")));
-  });
-
-  it("téléphones d'un run : la sous-collection par run reste réservée au dispatch, loges et admin", async () => {
-    const db = connecte(["runner"], "Runner 1");
-    await assertFails(getDoc(doc(db, "runs", "r1", "contact", "artistes")));
-    await assertFails(getDocs(collection(db, "runs", "r1", "contact")));
-  });
-
-  it("téléphones d'un run : dispatch, loges et admin les lisent ; cuisine et média non", async () => {
-    await assertSucceeds(getDoc(doc(connecte(["dispatch-run"]), "runs", "r1", "contact", "artistes")));
-    await assertSucceeds(getDoc(doc(connecte(["loges"]), "runs", "r1", "contact", "artistes")));
-    await assertSucceeds(getDoc(doc(connecte(["admin"]), "runs", "r1", "contact", "artistes")));
-    await assertFails(getDoc(doc(connecte(["cuisine"]), "runs", "r1", "contact", "artistes")));
-    await assertFails(getDoc(doc(connecte(["media"]), "runs", "r1", "contact", "artistes")));
-  });
-
-  it("téléphones d'un run : seul le dispatch (ou admin) les écrit, pas le runner", async () => {
-    await assertSucceeds(setDoc(doc(connecte(["dispatch-run"]), "runs", "r1", "contact", "artistes"), { liste: [] }));
-    await assertFails(setDoc(doc(connecte(["runner"], "Runner 1"), "runs", "r1", "contact", "artistes"), { liste: [] }));
   });
 
   it("loges : ne modifie que le statut de la loge d'une fiche artiste", async () => {

@@ -59,18 +59,6 @@ function importContactDoc_(a) {
   return { tel: a.tel || "", infosContact: a.infosContact || "", contact: a.contact || "" };
 }
 
-// Téléphones des artistes d'un run : runs/{id}/contact/artistes. Lisible seulement par le runner de ce run (règles).
-// telParFiche : nom de feuille (fiche artiste) -> fiche. Un membre de run porte l'identifiant de sa ligne, pas celui de l'artiste :
-// on le rattache à sa fiche par le nom de la feuille.
-function importContactsRunDoc_(r, telParFiche) {
-  return {
-    liste: r.artistes.map(m => {
-      const fiche = telParFiche[m.sheet] || {};
-      return { nom: m.nom || "", tel: fiche.tel || "" };
-    })
-  };
-}
-
 function importRunDoc_(r) {
   const s = dispSerialiser_(r);
   return {
@@ -114,7 +102,6 @@ function importPreparer_() {
   const docs = [];
   const anomalies = [];
   const vus = {};
-  const telParFiche = {};
   const idParFiche = {};
 
   artistes.forEach(a => {
@@ -122,7 +109,6 @@ function importPreparer_() {
     if (!id) return anomalies.push({ bloquante: true, texte: "Fiche « " + a.sheet + " » : identifiant artiste vide." });
     if (vus[id]) anomalies.push({ bloquante: true, texte: "Identifiant artiste en double : " + id + " (fiches « " + vus[id] + " » et « " + a.sheet + " »)." });
     vus[id] = a.sheet;
-    telParFiche[a.sheet] = a;
     idParFiche[a.sheet] = id;
     docs.push({ chemin: "artistes/" + id, donnees: importArtisteDoc_(a) });
     docs.push({ chemin: "contacts/" + id, donnees: importContactDoc_(a) });
@@ -141,7 +127,6 @@ function importPreparer_() {
     // Dans le run, « idArtiste » doit être l'identifiant de l'artiste (fiche), pas celui de la ligne de run.
     d.artistes = d.artistes.map(m => ({ idArtiste: idParFiche[m.sheet] || "", nom: m.nom, sheet: m.sheet }));
     docs.push({ chemin: "runs/" + id, donnees: d });
-    docs.push({ chemin: "runs/" + id + "/contact/artistes", donnees: importContactsRunDoc_(r, telParFiche) });
   });
 
   Object.keys(refs.runners).forEach(nom => {

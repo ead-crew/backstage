@@ -58,13 +58,6 @@ service cloud.firestore {
       allow delete: if aUn(['admin']);
     }
 
-    // ----- Téléphones des artistes d'un run (runs/{id}/contact/artistes) -----
-    // Les runners n'y ont pas accès (décision validée). Lecture : dispatch, loges, président, creation-rider, admin.
-    match /runs/{idRun}/contact/{doc} {
-      allow read: if aUn(['dispatch-run', 'creation-rider', 'president', 'admin', 'loges']);
-      allow write: if aUn(['dispatch-run', 'creation-rider', 'admin']);
-    }
-
     // ----- Inventaire (catalogue, pas de stock) -----
     match /inventaire/{id} {
       allow read: if aUn(['creation-rider', 'admin', 'loges', 'president', 'cuisine']);

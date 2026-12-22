@@ -86,6 +86,8 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [ ] [FRONT] Éviter l’appel `carte` et la recréation du minuteur à chaque rafraîchissement des données quand l’onglet carte est ouvert.
 - [ ] [FRONT] Carte hors ligne : Leaflet (unpkg) et les tuiles ne sont pas mis en cache par le service worker.
 
+- [ ] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Corriger le lieu « 🚄 Gare Nantes » (adresse actuelle : « Gare de Nantes, 27 Bd de Stalingrad, 44000 Nantes » dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`) et, si elles existent, les coordonnées de la fiche lieu (`_Lieux`), utilisées par la carte et les trajets. Vérifier aussi les durées de trajet liées à ce lieu (`_Trajets`).
+
 ## 6. PWA, offline & notifications
 - [x] [FRONT] Service worker : cache versionné, réseau d’abord, pas de cache des appels API, fallback offline du shell, rechargement auto sur nouvelle version, bouton « Recharger complètement » **(existe)**.
 - [ ] [FRONT] Tester installation PWA (Android + iOS « sur l’écran d’accueil ») et comportement standalone.

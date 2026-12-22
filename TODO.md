@@ -18,6 +18,19 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [ ] [DECISION] **Notifications** : de fait, Firebase/FCM est déjà implémenté (activation, test, abonnement). À confirmer comme canal retenu ; CallMeBot individuel en secours éventuel. WhatsApp groupe auto = non retenu.
 - [ ] [DECISION] **Géolocalisation / “Artiste à bord”** : le partage de position existe déjà (opt-in via « Commencer mon service », envoi toutes les 2 min, mode conduite). Reste à décider : calcul ETA Maps + notification crew au passage en `Artiste OK`, qui reçoit quoi. Aujourd’hui la carte est visible par tous les rôles connectés : à confirmer.
 - [ ] [DECISION] **Fiches artistes** : garder des fiches par onglet ou passer à une fiche unique avec menu déroulant (les deux compatibles avec la vue `RUNS`).
+- [ ] [DECISION] **Rôles et vues** (à implémenter, voir §1 et §8). Vue par rôle :
+  - `loges` : Riders, Carte, Moi ;
+  - `runner` : Mes runs, Carte, Moi ;
+  - `dispatch-run` : Dispatch ;
+  - `creation-rider` : page de création rider / artiste ;
+  - `admin` : toutes les vues.
+  Un utilisateur peut avoir plusieurs rôles : la vue est l’**union** des vues de ses rôles.
+  Précisions validées :
+  - le rôle actuel `dispatch` = `dispatch-run` ;
+  - « Riders » = l’accès aux riders de l’onglet Loges actuel ;
+  - la **carte** est visible de tous les rôles sauf `creation-rider` (à confirmer pour `dispatch-run`, supposé oui) ;
+  - `creation-rider` est un rôle à part, avec un onglet dédié pour créer un artiste et lancer ses riders de façon plus ergonomique que dans l’onglet Riders.
+  Reste à préciser : la vue « Moi » pour `creation-rider` (supposée oui).
 - [ ] [DECISION] **Cuisine “tickets” (type resto)** : valider le besoin réel (qui crée le ticket, qui le voit, quel contenu : artiste/loge/heure/plat/quantité/note). Confirmer le matériel (tablette en cuisine ? écran partagé ?) et le niveau de temps réel requis. À traiter comme module optionnel si matériel dispo.
 
 ## 1. Fondations données & API (bloquant)
@@ -28,6 +41,7 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [ ] [BACK] Importer/convertir les runs 2026 vers `RUNS` (dates réelles, revue manuelle des cas “après minuit”).
 - [ ] [BACK] Matrice `_Trajets` (durées) + remplissage via Google Maps ; fuseau classeur/script = Europe/Paris.
 - [x] [BACK] API Web App Apps Script (`Api_Serveur.gs` : `doPost` avec marqueur `ead-runs`, jeton de session obligatoire hors `connexion`, droits contrôlés par rôle côté serveur).
+- [ ] [FRONT/BACK] **Rôles multiples et vues par rôle** : aligner les rôles sur la matrice de §0 (`loges`, `runner`, `dispatch-run`, `creation-rider`, `admin`) ; le front calcule l’union des vues (`ONGLETS` dans `app.js` : aujourd’hui seulement `runner`, `dispatch`, `loges`, avec carte et moi pour tous) ; le serveur refuse les actions hors rôle (`Api_Comptes.gs`, `Api_Serveur.gs`). Mettre à jour la colonne Rôles de `_Comptes App` et l’affichage « Moi ».
 - [ ] [BACK] Documenter le contrat API (forme de `donnees`, champs run, rôles, codes erreur) et le faire évoluer vers des écritures par `ID Run`.
 - [ ] [FRONT] **Migration du front vers `RUNS`** (si retenu) — refonte, pas un simple alignement :
   - remplacer `key` / `etag` / `sheet` / `artistes[]` par `ID Run` (+ ID de groupe) dans `statut`, `enregistrerRun`, `ajouterRun` ;
@@ -103,6 +117,8 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 > Cible : bureau (écran large), pas le terrain. Peut partager la même PWA/API mais avec une navigation/ mise en page adaptée desktop. Le manifeste force aujourd’hui `orientation: portrait`.
 
 - [ ] [FRONT] Créer une navigation “Admin/Préparation” (accès réservé rôle admin/dispatch) distincte des onglets terrain.
+- [ ] [FRONT/BACK] **Onglet `creation-rider`** : créer un artiste et lancer ses riders plus simplement que dans l’onglet Riders (rôle dédié, voir §0 « Rôles et vues »).
+- [ ] [DECISION/BACK] **Inventaire** : ajouter du matériel ou d’autres objets dans l’inventaire, ou modifier l’inventaire existant ? À cadrer avant de concevoir l’onglet `creation-rider` (les riders y font référence).
 - [ ] [FRONT/BACK] **Fiche artiste en mode ordi** (rôle dispatch) : infos, horaires et **liste de ses runs modifiables** (même panneau d’édition que le dispatch, écriture dans `RUNS` par `ID Run`), bouton « + Run » pré-rempli avec l’artiste, ajout d’un artiste au groupe (run partagé). C’est, avec le dashboard dispatch, l’un des deux seuls endroits où l’on modifie les runs.
 - [ ] [FRONT/BACK] **Artistes — créer/éditer une fiche** : nom, contact, téléphone, horaires (show/soundcheck/get-in), jour, scène/loge, statut, notes.
 - [ ] [FRONT/BACK] **Riders — saisie desktop** par artiste ; la saisie mobile existe déjà dans l’onglet Loges (réutiliser `enregistrerProduit`).

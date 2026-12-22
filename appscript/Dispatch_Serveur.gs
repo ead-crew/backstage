@@ -504,11 +504,25 @@ function dispEcrireLigne_(l, v, jourForce) {
   l.sheet.getRange(l.row, F.JOUR_FORCE).setValue(jourForce);
 }
 
+// Ligne libre : aucune donnée de run dans K à S, à part les valeurs par défaut (statut « A faire », runner « TODO »
+// que la fiche contient sur toutes les lignes), et pas d'ID en V. Une ligne avec un runner précis sans horaire reste bloquée.
+function dispLigneLibre_(v) {
+  const F = DISP_CFG.FICHE;
+  const defauts = {};
+  defauts[F.STATUT - F.SENS] = DISP_CFG.STATUTS[0];
+  defauts[F.RUNNER - F.SENS] = DISP_CFG.RUNNER_A_ATTRIBUER;
+  const contenu = v.slice(0, F.COMMENTAIRE - F.SENS + 1).every((x, i) => {
+    const t = String(x).trim();
+    return t === "" || t === defauts[i];
+  });
+  return contenu && !String(v[F.ID - F.SENS]).trim();
+}
+
 function dispCreerLigne_(sheet, valeurs, groupe, partage) {
   const F = DISP_CFG.FICHE;
   const nb = F.DERNIERE_LIGNE - F.PREMIERE_LIGNE + 1;
   const bloc = sheet.getRange(F.PREMIERE_LIGNE, F.SENS, nb, DISP_NB_COLS_LIGNE).getDisplayValues();
-  const idx = bloc.findIndex(v => v.slice(0, F.COMMENTAIRE - F.SENS + 1).every(x => String(x).trim() === "") && !String(v[F.ID - F.SENS]).trim());
+  const idx = bloc.findIndex(dispLigneLibre_);
   if (idx === -1) return null;
 
   const row = F.PREMIERE_LIGNE + idx;
@@ -518,7 +532,8 @@ function dispCreerLigne_(sheet, valeurs, groupe, partage) {
 
   dispEcrireLigne_(l, valeurs, dispJourForce_(valeurs, l.jourShow, partage));
   sheet.getRange(row, F.ID).setValue(id);
-  if (groupe) sheet.getRange(row, F.GROUPE).setValue(groupe);
+  // Groupe remis à zéro : une ligne réutilisée ne doit pas garder l'ancien groupe d'un run partagé.
+  sheet.getRange(row, F.GROUPE).setValue(groupe || "");
   return l;
 }
 

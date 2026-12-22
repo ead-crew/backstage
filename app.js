@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-f";
+const VERSION = "2026.12.22-g";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -360,7 +360,7 @@ function arreterRunsFirestore() {
 }
 
 // Téléphones des artistes de chaque run du runner (runs/{id}/contact/artistes), mode test seulement.
-const CONTACTS_FS = { arret: {}, liste: {} };
+const CONTACTS_FS = { arret: {}, liste: {}, erreur: {} };
 
 function suivreContactsRuns(db, runs) {
   const ids = new Set(runs.map(r => r.key));
@@ -369,14 +369,20 @@ function suivreContactsRuns(db, runs) {
     CONTACTS_FS.arret[id]();
     delete CONTACTS_FS.arret[id];
     delete CONTACTS_FS.liste[id];
+    delete CONTACTS_FS.erreur[id];
   });
   ids.forEach(id => {
     if (CONTACTS_FS.arret[id]) return;
     CONTACTS_FS.arret[id] = Donnees.ecouter(db.collection("runs").doc(id).collection("contact"), snap => {
       CONTACTS_FS.liste[id] = (snap.documents[0] && snap.documents[0].liste) || [];
+      delete CONTACTS_FS.erreur[id];
       if (A.onglet === "runs") rendre();
       rendreConduite();
-    }, err => console.warn("Téléphones du run " + id + " : " + err.message));
+    }, err => {
+      CONTACTS_FS.erreur[id] = err.message;
+      console.warn("Téléphones du run " + id + " : " + err.message);
+      if (A.onglet === "runs") rendre();
+    });
   });
 }
 
@@ -384,6 +390,15 @@ function arreterContactsRuns() {
   Object.values(CONTACTS_FS.arret).forEach(stop => stop());
   CONTACTS_FS.arret = {};
   CONTACTS_FS.liste = {};
+  CONTACTS_FS.erreur = {};
+}
+
+// Diagnostic affiché en mode test : combien de runs ont un numéro chargé, ou l'erreur de lecture.
+function etatContacts() {
+  const erreurs = Object.values(CONTACTS_FS.erreur);
+  if (erreurs.length) return "Téléphones : erreur de lecture (" + erreurs[0] + ")";
+  const avec = Object.values(CONTACTS_FS.liste).filter(l => l.some(c => c.tel)).length;
+  return "Téléphones chargés pour " + avec + " run(s) sur " + Object.keys(CONTACTS_FS.arret).length + ".";
 }
 
 // Bouton WhatsApp par artiste du run (numéro français 06… converti en 336…).
@@ -403,7 +418,7 @@ function boutonsWhatsapp(r) {
 }
 
 function bandeauTest() {
-  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Les boutons de statut n'écrivent que dans Firestore : le classeur et la production ne bougent pas.</div></div>`;
+  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Les boutons de statut n'écrivent que dans Firestore : le classeur et la production ne bougent pas.</div><div class="info">${esc(etatContacts())}</div></div>`;
 }
 
 // Mode test : le statut est écrit dans Firestore seulement (pas d'appel à l'API, donc pas de classeur modifié).

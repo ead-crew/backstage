@@ -11,7 +11,7 @@ const ici = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(ici, "..", "..", "appscript", "Import_Firestore.gs"), "utf8");
 // Date est passée au contexte pour que « instanceof Date » reconnaisse les dates du test.
 const brut = vm.runInNewContext(
-  source + "\n;({ fsValeur_, fsChamps_, importIdDoc_, importArtisteDoc_, importContactDoc_ })",
+  source + "\n;({ fsValeur_, fsChamps_, importIdDoc_, importArtisteDoc_, importContactDoc_, importContactsRunDoc_ })",
   { Date }
 );
 // Les objets créés dans le contexte isolé ont un autre prototype : on les recopie pour les comparer proprement.
@@ -63,5 +63,31 @@ describe("Fiches artistes et contacts", () => {
 
   it("les contacts sont dans leur propre document", () => {
     assert.deepEqual(f.importContactDoc_(artiste), { tel: "0600000000", infosContact: "Manager", contact: "x" });
+  });
+});
+
+describe("Téléphones par run (runs/{id}/contact/artistes)", () => {
+  const fiches = {
+    "a1": { idArtiste: "a1", nom: "Artiste 1", tel: "0600000000", infosContact: "Manager" },
+    "a2": { idArtiste: "a2", nom: "Artiste 2", tel: "" }
+  };
+  // Forme d'un run après analyse : artistes avec id, nom et fiche.
+  const run = { key: "RUN-1", artistes: [{ id: "a1", nom: "Artiste 1", sheet: "Fiche 1" }, { id: "a2", nom: "Artiste 2", sheet: "Fiche 2" }] };
+
+  it("un seul document avec une liste nom + téléphone", () => {
+    assert.deepEqual(f.importContactsRunDoc_(run, fiches), {
+      liste: [{ nom: "Artiste 1", tel: "0600000000" }, { nom: "Artiste 2", tel: "" }]
+    });
+  });
+
+  it("n'emporte ni email ni infos de contact", () => {
+    const d = f.importContactsRunDoc_(run, fiches);
+    assert.ok(!JSON.stringify(d).includes("Manager"));
+  });
+
+  it("artiste absent de la table : téléphone vide, pas d'erreur", () => {
+    assert.deepEqual(f.importContactsRunDoc_({ artistes: [{ id: "zz", nom: "Inconnu" }] }, fiches), {
+      liste: [{ nom: "Inconnu", tel: "" }]
+    });
   });
 });

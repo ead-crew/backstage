@@ -57,6 +57,15 @@ service cloud.firestore {
       allow delete: if aUn(['admin']);
     }
 
+    // ----- Téléphones des artistes d'un run (runs/{id}/contact/artistes) -----
+    // Le runner ne voit que les téléphones des runs qui lui sont attribués. get() lit le run sans repasser par ces règles.
+    match /runs/{idRun}/contact/{doc} {
+      allow read: if aUn(['dispatch-run', 'creation-rider', 'president', 'admin', 'loges'])
+        || (aUn(['runner']) && 'runner' in request.auth.token && request.auth.token.runner != ''
+            && get(/databases/$(database)/documents/runs/$(idRun)).data.runner == request.auth.token.runner);
+      allow write: if aUn(['dispatch-run', 'creation-rider', 'admin']);
+    }
+
     // ----- Inventaire (catalogue, pas de stock) -----
     match /inventaire/{id} {
       allow read: if aUn(['creation-rider', 'admin', 'loges', 'president', 'cuisine']);

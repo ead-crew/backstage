@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-e";
+const VERSION = "2026.12.22-f";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -174,6 +174,30 @@ async function etatBaseFirestore() {
   }
 }
 
+// Vrai s'il reste des modifications non envoyées (Firestore les garde sur le téléphone jusqu'au retour du réseau).
+async function ecrituresEnAttente() {
+  if (!CFG.FIREBASE || !CFG.FIREBASE.apiKey || !window.firebase || !firebase.firestore) return false;
+  if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE);
+  return Donnees.ecritureEnAttente();
+}
+
+// Déconnexion volontaire : refusée tant qu'il reste des modifications non envoyées (le cache local les emporterait).
+async function demanderDeconnexion() {
+  const bouton = $("#mSortir");
+  if (bouton) bouton.disabled = true;
+  try {
+    if (await ecrituresEnAttente()) {
+      toast("Des modifications attendent d'être envoyées : reconnecte-toi au réseau, puis réessaie.", true);
+      return;
+    }
+    seDeconnecter(false);
+  } catch (err) {
+    toast("Déconnexion : " + err.message, true);
+  } finally {
+    if (bouton) bouton.disabled = false;
+  }
+}
+
 async function deconnecterFirestore() {
   FS.db = null;
   FS.expire = 0;
@@ -319,6 +343,7 @@ async function demarrerRunsFirestore() {
     if (!db || RUNS_FS_STOP) return;
     RUNS_FS_STOP = Donnees.ecouter(db.collection("runs").where("runner", "==", A.moi.runner), snap => {
       A.runsFs = snap.documents.map(runFsVersApp);
+      suivreContactsRuns(db, A.runsFs);
       if (A.onglet === "runs") rendre();
       rendreConduite();
     }, err => toast("Runs Firestore : " + err.message, true));
@@ -331,6 +356,50 @@ function arreterRunsFirestore() {
   if (RUNS_FS_STOP) RUNS_FS_STOP();
   RUNS_FS_STOP = null;
   A.runsFs = null;
+  arreterContactsRuns();
+}
+
+// Téléphones des artistes de chaque run du runner (runs/{id}/contact/artistes), mode test seulement.
+const CONTACTS_FS = { arret: {}, liste: {} };
+
+function suivreContactsRuns(db, runs) {
+  const ids = new Set(runs.map(r => r.key));
+  Object.keys(CONTACTS_FS.arret).forEach(id => {
+    if (ids.has(id)) return;
+    CONTACTS_FS.arret[id]();
+    delete CONTACTS_FS.arret[id];
+    delete CONTACTS_FS.liste[id];
+  });
+  ids.forEach(id => {
+    if (CONTACTS_FS.arret[id]) return;
+    CONTACTS_FS.arret[id] = Donnees.ecouter(db.collection("runs").doc(id).collection("contact"), snap => {
+      CONTACTS_FS.liste[id] = (snap.documents[0] && snap.documents[0].liste) || [];
+      if (A.onglet === "runs") rendre();
+      rendreConduite();
+    }, err => console.warn("Téléphones du run " + id + " : " + err.message));
+  });
+}
+
+function arreterContactsRuns() {
+  Object.values(CONTACTS_FS.arret).forEach(stop => stop());
+  CONTACTS_FS.arret = {};
+  CONTACTS_FS.liste = {};
+}
+
+// Bouton WhatsApp par artiste du run (numéro français 06… converti en 336…).
+function lienWhatsapp(tel) {
+  let c = String(tel).replace(/[^\d+]/g, "");
+  if (c.startsWith("00")) c = c.slice(2);
+  else if (c.startsWith("0")) c = "33" + c.slice(1);
+  return "https://wa.me/" + c.replace(/^\+/, "");
+}
+
+function boutonsWhatsapp(r) {
+  if (!testFirestore()) return "";
+  const liste = (CONTACTS_FS.liste[r.key] || []).filter(c => c.tel);
+  if (!liste.length) return "";
+  return `<div class="etapes">${liste.map(c =>
+    `<a class="bouton" href="${esc(lienWhatsapp(c.tel))}" target="_blank" rel="noopener">💬 ${esc(c.nom)}</a>`).join("")}</div>`;
 }
 
 function bandeauTest() {
@@ -392,6 +461,7 @@ function carteRunner(r, grande) {
     <div class="rlieu">🏁 ${esc(court(r.lieuDo) || "?")}${r.lieuDo ? `<a href="${esc(lienItineraire(r.lieuDo))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
     <div class="rinfo">🎤 <b>${esc(r.artistes.map(a => a.nom).join(" + "))}</b>${r.pax ? " · " + esc(r.pax) + " pers." : ""}</div>
     ${r.commentaire ? `<div class="rcom">💬 ${esc(r.commentaire)}</div>` : ""}
+    ${annule ? "" : boutonsWhatsapp(r)}
     ${etapes}
   </div>`;
 }
@@ -597,7 +667,7 @@ function rendreMoi() {
     const res = await api("testPush").catch(err => ({ ok: false, message: err.message }));
     toast(res.ok ? "Envoyée : elle doit apparaître dans quelques secondes." : res.message || "Échec", !res.ok);
   };
-  $("#mSortir").onclick = () => seDeconnecter(false);
+  $("#mSortir").onclick = () => demanderDeconnexion();
 }
 
 // silencieux = au démarrage, sans demander la permission (le navigateur exige un geste de l'utilisateur pour la demander).

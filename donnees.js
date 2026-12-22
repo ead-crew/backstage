@@ -82,9 +82,18 @@ const Donnees = (() => {
 
   // À la déconnexion : retire les données locales (un autre compte peut se connecter ensuite sur ce téléphone).
   // Refusé s'il reste des écritures de cette session non envoyées, pour ne pas les perdre.
+  // Vrai s'il reste des écritures non envoyées au serveur (y compris d'une session précédente).
+  // Sans réseau, une écriture en attente ne se confirme pas : au bout de 3 s, on considère qu'elle attend encore.
+  function ecritureEnAttente() {
+    const attente = ouvrir().waitForPendingWrites().then(() => false);
+    const delai = new Promise(resolve => setTimeout(() => resolve(true), 3000));
+    return Promise.race([attente, delai]);
+  }
+
   async function effacerLocal() {
     if (!base) return true;
     if (enVol > 0) return false;
+    if (await ecritureEnAttente()) return false;
     const ancienne = base;
     base = null;
     persistance = "en cours";
@@ -96,5 +105,5 @@ const Donnees = (() => {
   window.addEventListener("online", signaler);
   window.addEventListener("offline", signaler);
 
-  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, effacerLocal };
+  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, effacerLocal, ecritureEnAttente };
 })();

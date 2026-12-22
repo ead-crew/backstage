@@ -49,6 +49,8 @@ const SEED = {
   "riders/a1": { produits: [{ nom: "Eau", prepare: false }] },
   "runs/r1": { runner: "Runner 1", statut: "A faire" },
   "runs/r2": { runner: "Runner 2", statut: "A faire" },
+  "runs/r1/contact/artistes": { liste: [{ nom: "Artiste 1", tel: "+33600000000" }] },
+  "runs/r2/contact/artistes": { liste: [{ nom: "Artiste 2", tel: "+33611111111" }] },
   "inventaire/i1": { nom: "Eau" },
   "runners/x1": { nom: "Runner 1" },
   "todos/t1": { texte: "Test" },
@@ -176,6 +178,34 @@ describe("Cas particuliers", () => {
   it("runner sans nom de runner : ne lit aucun run", async () => {
     const db = connecte(["runner"], "");
     await assertFails(getDoc(doc(db, "runs", "r1")));
+  });
+
+  it("téléphones d'un run : le runner de ce run les lit", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertSucceeds(getDoc(doc(db, "runs", "r1", "contact", "artistes")));
+  });
+
+  it("téléphones d'un run : un autre runner ne les lit pas", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertFails(getDoc(doc(db, "runs", "r2", "contact", "artistes")));
+  });
+
+  it("téléphones d'un run : un runner sans nom de runner ne les lit pas", async () => {
+    const db = connecte(["runner"], "");
+    await assertFails(getDoc(doc(db, "runs", "r1", "contact", "artistes")));
+  });
+
+  it("téléphones d'un run : dispatch, loges et admin les lisent ; cuisine et média non", async () => {
+    await assertSucceeds(getDoc(doc(connecte(["dispatch-run"]), "runs", "r1", "contact", "artistes")));
+    await assertSucceeds(getDoc(doc(connecte(["loges"]), "runs", "r1", "contact", "artistes")));
+    await assertSucceeds(getDoc(doc(connecte(["admin"]), "runs", "r1", "contact", "artistes")));
+    await assertFails(getDoc(doc(connecte(["cuisine"]), "runs", "r1", "contact", "artistes")));
+    await assertFails(getDoc(doc(connecte(["media"]), "runs", "r1", "contact", "artistes")));
+  });
+
+  it("téléphones d'un run : seul le dispatch (ou admin) les écrit, pas le runner", async () => {
+    await assertSucceeds(setDoc(doc(connecte(["dispatch-run"]), "runs", "r1", "contact", "artistes"), { liste: [] }));
+    await assertFails(setDoc(doc(connecte(["runner"], "Runner 1"), "runs", "r1", "contact", "artistes"), { liste: [] }));
   });
 
   it("loges : ne modifie que le statut de la loge d'une fiche artiste", async () => {

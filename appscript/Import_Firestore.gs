@@ -59,6 +59,17 @@ function importContactDoc_(a) {
   return { tel: a.tel || "", infosContact: a.infosContact || "", contact: a.contact || "" };
 }
 
+// Téléphones des artistes d'un run : runs/{id}/contact/artistes. Lisible seulement par le runner de ce run (règles).
+// telParArtiste : identifiant artiste (ID normalisé) -> fiche artiste.
+function importContactsRunDoc_(r, telParArtiste) {
+  return {
+    liste: r.artistes.map(m => {
+      const fiche = telParArtiste[importIdDoc_(m.id)] || {};
+      return { nom: m.nom || "", tel: fiche.tel || "" };
+    })
+  };
+}
+
 function importRunDoc_(r) {
   const s = dispSerialiser_(r);
   return {
@@ -102,12 +113,14 @@ function importPreparer_() {
   const docs = [];
   const anomalies = [];
   const vus = {};
+  const telParArtiste = {};
 
   artistes.forEach(a => {
     const id = importIdDoc_(a.idArtiste);
     if (!id) return anomalies.push({ bloquante: true, texte: "Fiche « " + a.sheet + " » : identifiant artiste vide." });
     if (vus[id]) anomalies.push({ bloquante: true, texte: "Identifiant artiste en double : " + id + " (fiches « " + vus[id] + " » et « " + a.sheet + " »)." });
     vus[id] = a.sheet;
+    telParArtiste[id] = a;
     docs.push({ chemin: "artistes/" + id, donnees: importArtisteDoc_(a) });
     docs.push({ chemin: "contacts/" + id, donnees: importContactDoc_(a) });
   });
@@ -123,6 +136,7 @@ function importPreparer_() {
     if (r.puMin !== null && r.puMin < DISP_CFG.HEURE_DEBUT_JOURNEE * 60) anomalies.push({ bloquante: false, texte: "Pick-up après minuit " + ou + " : à relire." });
     if (d.lieuPu && !refs.adresses[d.lieuPu] && refs.lieux.indexOf(d.lieuPu) === -1) anomalies.push({ bloquante: false, texte: "Lieu inconnu « " + d.lieuPu + " » " + ou + "." });
     docs.push({ chemin: "runs/" + id, donnees: d });
+    docs.push({ chemin: "runs/" + id + "/contact/artistes", donnees: importContactsRunDoc_(r, telParArtiste) });
   });
 
   Object.keys(refs.runners).forEach(nom => {

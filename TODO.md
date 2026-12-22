@@ -98,6 +98,20 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [x] [DEPLOIEMENT] Projet Apps Script recopié et nouvelle version du déploiement publiée.
 - [ ] [TEST] Tests sur appareils (checklist `TESTS_MANUELS.md`) : reportés, à faire plus tard.
 
+## Lot 1 — fondations Firestore (clos le 22/12/2026)
+
+- [x] [BACK] Base Firestore, règles de sécurité par défaut « tout refusé », testées rôle par rôle sur l’émulateur (`firebase/tests/rules.test.mjs`).
+- [x] [BACK] 8 rôles (`appscript/Api_Roles.gs`, alias `dispatch` → `dispatch-run`), connexion par code à 6 chiffres puis jeton Firebase délivré par Apps Script (`Api_Jeton.gs`).
+- [x] [FRONT] `donnees.js` : lecture en direct, cache hors ligne, écritures en file d’attente, déconnexion refusée tant qu’une écriture attend.
+- [x] [DATA] Import du classeur 2027 dans Firestore (`Import_Firestore.gs`, aperçu puis exécution, propriété `IMPORT_AUTORISE` retirée après usage) : 31 artistes, 81 runs, 11 runners, 13 lieux. Riders et photos non importés (lot suivant).
+- [x] [FRONT] Mode test « runs Firestore » dans l’écran runner (derrière le réglage local `ead_test_firestore`) : lecture, statuts écrits dans Firestore seulement, boutons WhatsApp (message et appel) par artiste.
+- [x] [DECISION] Tous les runners lisent les contacts des artistes (téléphone et email, via `contacts/`). L’app n’affiche que le téléphone. Risque connu : les emails restent lisibles par un client Firestore direct.
+- [ ] [TEST] Points à confirmer sur appareil : publication des règles dans la console, bouton WhatsApp, déconnexion hors ligne. Puis retirer le réglage de test avant la bascule en production (lot 2 ou 4).
+- [ ] [CONFIG] Vérifier que `API_URL` dans `config.js` est bien le déploiement de la copie 2027 (condition pour comparer Firestore et le classeur).
+- [ ] [DATA] Anciennes sous-collections `runs/{id}/contact` créées par un import antérieur : orphelines, à supprimer.
+
+Reporté au lot 2 : synchronisation Sheet ↔ Firestore (onEdit et passage toutes les 5 min), désactivation des anciens déclencheurs de `code_2026`, remplacement des `key` / `etag` / `sheet` dans `dispatch.js`, `loges.js` et `app.js`.
+
 ## Lot 3 — exports (à compléter avant le gel)
 
 - [ ] [BACK/DATA] **Immatriculations : case dédiée dans chaque fiche artiste.** Il faut créer une section (plaque, modèle, conducteur, jours) dans les fiches, aux colonnes Z à AC, lignes 17 à 26 (voir `IMMAT` dans `Dispatch_Config.gs`), puis la remplir artiste par artiste. Aujourd’hui cette section n’existe pas : l’export « 🚗 Immatriculations » répond « Aucune immatriculation d’artiste dans les fiches ». Les plaques de `_Runners` ne sortent pas non plus tant qu’aucun artiste n’a de plaque : à corriger (liste des runners même sans plaque d’artiste).

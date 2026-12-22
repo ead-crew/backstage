@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-k";
+const VERSION = "2026.12.22-l";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -146,12 +146,29 @@ async function firestoreOuvert() {
   if (FS.enCours) return FS.enCours;
   FS.enCours = (async () => {
     if (!CFG.FIREBASE || !CFG.FIREBASE.apiKey || !window.firebase || !firebase.auth || !firebase.firestore) return null;
-    const rep = await api("jetonFirebase");
-    if (!rep.ok || !rep.jetonFirebase) return null;
     if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE);
-    await firebase.auth().signInWithCustomToken(rep.jetonFirebase);
+    let jeton = null;
+    try {
+      const rep = await api("jetonFirebase");
+      if (rep.ok && rep.jetonFirebase) jeton = rep.jetonFirebase;
+    } catch (err) {
+      jeton = null; // hors ligne : on passe par la session déjà ouverte sur ce téléphone
+    }
+    if (jeton) {
+      try {
+        await firebase.auth().signInWithCustomToken(jeton);
+        FS.db = Donnees.ouvrir();
+        FS.expire = Date.now() + 3600000 - FS_MARGE_MS;
+        return FS.db;
+      } catch (err) {
+        // connexion impossible sans réseau : même repli
+      }
+    }
+    const session = await sessionFirebase();
+    if (!session) return null;
+    // Session persistée : la base s'ouvre sans réseau. On retentera le jeton dans une minute.
     FS.db = Donnees.ouvrir();
-    FS.expire = Date.now() + 3600000 - FS_MARGE_MS;
+    FS.expire = Date.now() + 60000;
     return FS.db;
   })();
   try {
@@ -159,6 +176,17 @@ async function firestoreOuvert() {
   } finally {
     FS.enCours = null;
   }
+}
+
+// Session Firebase déjà ouverte sur ce téléphone (lue dans le stockage local, sans réseau). Attend la fin de la restauration.
+function sessionFirebase() {
+  return new Promise(resolve => {
+    let arret = null;
+    arret = firebase.auth().onAuthStateChanged(u => {
+      if (arret) arret();
+      resolve(u);
+    });
+  });
 }
 
 // Test de liaison pour l'écran Moi : lit la collection « lieux », autorisée à tout rôle connecté.
@@ -401,18 +429,16 @@ function bandeauTest() {
 // Mode test : le statut est écrit dans Firestore seulement (pas d'appel à l'API, donc pas de classeur modifié).
 async function changerStatutFs(key, statut) {
   const r = (A.runsFs || []).find(x => x.key === key);
-  if (!r || r.statut === statut || STATUTS_EN_ENVOI.has(key)) return;
-  STATUTS_EN_ENVOI.add(key);
-  try {
-    const db = await firestoreOuvert();
-    if (!db) { toast("Firestore non connecté", true); return; }
-    await Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString() });
-    toast("Statut enregistré dans Firestore (test) : " + statut);
-  } catch (err) {
-    toast("Firestore : " + err.message, true);
-  } finally {
-    STATUTS_EN_ENVOI.delete(key);
-  }
+  if (!r || r.statut === statut) return;
+  const db = await firestoreOuvert().catch(() => null);
+  if (!db) { toast("Firestore non connecté : statut non enregistré", true); return; }
+  // On n'attend pas le serveur : hors ligne, l'écriture reste sur le téléphone et part au retour du réseau.
+  // L'écran se met à jour tout de suite (le cache local compte la modification).
+  Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString() }).then(
+    () => toast("Statut enregistré : " + statut),
+    err => toast("Firestore : " + err.message, true)
+  );
+  if (!navigator.onLine) toast("Hors ligne : statut gardé sur le téléphone, envoi au retour du réseau");
 }
 
 function rendreRunner() {

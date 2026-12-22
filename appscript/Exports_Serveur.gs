@@ -232,10 +232,15 @@ function expCreerDoc_(nom, remplir) {
 }
 
 // Le document neuf contient déjà un paragraphe vide : il sert de premier titre.
+// Le retour de setText n'est pas utilisable ici (l'erreur « reading 'setHeading' » en vient) : on garde le paragraphe dans une variable.
 function expTitre_(corps, index, texte) {
-  const p = index === 0 && corps.getNumChildren() === 1 && corps.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH
-    ? corps.getChild(0).asParagraph().setText(texte)
-    : corps.appendParagraph(texte);
+  let p;
+  if (index === 0 && corps.getNumChildren() === 1 && corps.getChild(0).getType() === DocumentApp.ElementType.PARAGRAPH) {
+    p = corps.getChild(0).asParagraph();
+    p.setText(texte);
+  } else {
+    p = corps.appendParagraph(texte);
+  }
   p.setHeading(DocumentApp.ParagraphHeading.HEADING1);
 }
 

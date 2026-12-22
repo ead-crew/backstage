@@ -54,7 +54,9 @@ Ordinateur, classeur 2026 (copie de test).
 - [x] **Dispatch** : tableau arrivées/départs, filtres, attribution d'un runner, création d'un run, édition d'un run, « ✉️ runs » (FR et EN).
 - [x] **Loges** : mouvements du jour, fiche artiste (onglets), cases « préparé » du rider, ajout et suppression de produit, photo.
 - [x] **Carte** : runners, lieux, liste ; message clair si la carte ne charge pas.
-- [ ] **Moi** : « Tester » les notifications ; exports « 🚗 Immatriculations » et « 🍽️ Repas par jour » créent un PDF et un Google Doc.
+- [ ] **Moi** : « Tester » les notifications.
+- [ ] **Moi** : export « 🍽️ Repas par jour » crée un PDF et un Google Doc.
+- [ ] **Moi** : export « 🚗 Immatriculations » **reporté** : il faut d'abord une case dédiée aux plaques dans les fiches artiste (voir `TODO.md`, lot 3).
 - [x] Recharge « ⟳ » de l'entête et « Recharger complètement » : l'appli revient, la connexion est conservée.
 
 ## 6. Réseau faible et hors ligne

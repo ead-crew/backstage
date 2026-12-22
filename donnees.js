@@ -1,0 +1,100 @@
+/* EAD Backstage : accès aux données Firestore (lot 1).
+ * - Lecture en direct : écoute des requêtes (onSnapshot), mise à jour sans rechargement complet.
+ * - Cache hors ligne : persistance IndexedDB, l'app s'ouvre et se lit sans réseau.
+ * - Écritures en file : Firestore garde les écritures sur le téléphone et les envoie au retour du réseau.
+ * Chargé avant app.js. L'interface n'utilise pas encore ces fonctions (migration dans les lots suivants).
+ */
+const Donnees = (() => {
+  let base = null;
+  let persistance = "en cours"; // "en cours" | "active" | "indisponible"
+  let enVol = 0; // écritures lancées pendant cette session et pas encore confirmées par le serveur
+  let surChangement = null;
+
+  function signaler() {
+    if (surChangement) surChangement(etat());
+  }
+
+  // Ouvre la base une seule fois. À appeler après firebase.initializeApp et une connexion réussie.
+  function ouvrir() {
+    if (base) return base;
+    base = firebase.firestore();
+    base.enablePersistence({ synchronizeTabs: true })
+      .catch(() => base.enablePersistence()) // navigateur sans synchronisation entre onglets
+      .then(() => {
+        persistance = "active";
+        signaler();
+      })
+      .catch(err => {
+        // Sans persistance, la base marche quand même : seul le cache hors ligne manque.
+        persistance = "indisponible";
+        console.warn("Cache hors ligne indisponible : " + (err && err.code));
+        signaler();
+      });
+    return base;
+  }
+
+  function collection(nom) {
+    return ouvrir().collection(nom);
+  }
+
+  // Écoute une requête en direct. cb reçoit { documents, enAttente, depuisCache }.
+  // Renvoie la fonction qui arrête l'écoute.
+  function ecouter(requete, cb, surErreur) {
+    return requete.onSnapshot({ includeMetadataChanges: true }, snap => cb({
+      documents: snap.docs.map(d => Object.assign({ id: d.id }, d.data())),
+      enAttente: snap.metadata.hasPendingWrites,
+      depuisCache: snap.metadata.fromCache
+    }), err => {
+      if (surErreur) surErreur(err);
+    });
+  }
+
+  // La promesse se résout quand le serveur confirme. Hors ligne, l'écriture reste sur le téléphone et part au retour du réseau.
+  // Si les règles la refusent, la promesse est rejetée.
+  function suivre(promesse) {
+    enVol++;
+    signaler();
+    return promesse.then(
+      r => { enVol--; signaler(); return r; },
+      e => { enVol--; signaler(); throw e; }
+    );
+  }
+
+  function ecrire(chemin, valeurs) {
+    return suivre(ouvrir().doc(chemin).set(valeurs, { merge: true }));
+  }
+
+  function mettreAJour(chemin, champs) {
+    return suivre(ouvrir().doc(chemin).update(champs));
+  }
+
+  function ajouter(nomCollection, valeurs) {
+    return suivre(ouvrir().collection(nomCollection).add(valeurs));
+  }
+
+  function etat() {
+    return { persistance, enAttente: enVol, enLigne: navigator.onLine };
+  }
+
+  function surEtat(cb) {
+    surChangement = cb;
+  }
+
+  // À la déconnexion : retire les données locales (un autre compte peut se connecter ensuite sur ce téléphone).
+  // Refusé s'il reste des écritures de cette session non envoyées, pour ne pas les perdre.
+  async function effacerLocal() {
+    if (!base) return true;
+    if (enVol > 0) return false;
+    const ancienne = base;
+    base = null;
+    persistance = "en cours";
+    await ancienne.terminate();
+    await ancienne.clearPersistence().catch(() => {});
+    return true;
+  }
+
+  window.addEventListener("online", signaler);
+  window.addEventListener("offline", signaler);
+
+  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, effacerLocal };
+})();

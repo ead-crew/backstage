@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-b";
+const VERSION = "2026.12.22-c";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -150,7 +150,7 @@ async function firestoreOuvert() {
     if (!rep.ok || !rep.jetonFirebase) return null;
     if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE);
     await firebase.auth().signInWithCustomToken(rep.jetonFirebase);
-    FS.db = firebase.firestore();
+    FS.db = Donnees.ouvrir();
     FS.expire = Date.now() + 3600000 - FS_MARGE_MS;
     return FS.db;
   })();
@@ -167,7 +167,8 @@ async function etatBaseFirestore() {
     const db = await firestoreOuvert();
     if (!db) return "⚠️ Pas encore reliée : le serveur n'a pas délivré de jeton Firebase (vérifie la propriété FIREBASE_SA_JSON).";
     const snap = await db.collection("lieux").limit(1).get();
-    return "✅ Base connectée · lecture autorisée" + (snap.empty ? " (base encore vide)." : ".");
+    const cache = Donnees.etat().persistance === "active" ? "actif" : Donnees.etat().persistance;
+    return "✅ Base connectée · lecture autorisée" + (snap.empty ? " (base encore vide)." : ".") + " Cache hors ligne : " + cache + ".";
   } catch (err) {
     return "⚠️ Base : " + err.message;
   }
@@ -179,6 +180,9 @@ async function deconnecterFirestore() {
   if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth) {
     await firebase.auth().signOut().catch(() => {});
   }
+  // Le cache local appartient au compte : il part avec la déconnexion (refusé si des écritures attendent).
+  const vide = await Donnees.effacerLocal().catch(() => false);
+  if (!vide) console.warn("Cache local conservé : des écritures attendent encore le réseau.");
 }
 
 // ---------- Connexion ----------

@@ -69,6 +69,8 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [ ] [FRONT] Colonne « Départ » : le jour affiché est toujours le lendemain du show (`jourSuivant(a.jourShow)`), règle signalée comme fausse par l’analyse ; afficher le jour réel des runs de départ.
 - [ ] [BACK] Alertes et suggestions de runners calculées côté serveur : existent dans `dispatch_web` (modèle fiches), à reporter sur `RUNS`.
 
+- [ ] [FRONT/BACK] **Horaires des runs en 24 h, sans AM/PM** (00:00 à 23:59) partout : création et modification d’un run, fiches artistes, feuilles de route. Aujourd’hui le champ `<input type="time">` (`dispatch.js`) affiche AM/PM selon la langue du téléphone ou du navigateur : le remplacer par une saisie `HH:mm` validée, ou un choix par pas de 5 min. Vérifier aussi que les colonnes d’horaires du classeur ne sont pas formatées en AM/PM.
+
 ## 4. Écran Loges / Cuisine / Contacts
 - [x] [FRONT] Mouvements du jour (arrivées/départs au festival) avec libellés compréhensibles **(existe)**.
 - [x] [FRONT] Fiche artiste par onglets : artiste, planning, catering, drinks, repas, matériel, loge, invités, hôtel ; contacts cliquables ; photo **(existe)**.

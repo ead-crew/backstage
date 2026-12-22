@@ -87,14 +87,21 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 
 **Hors portée gratuite** : message automatique dans un groupe WhatsApp ; appel WhatsApp en un clic (le lien ouvre la conversation seulement) ; GPS téléphone verrouillé ou sur une autre app (OwnTracks après 2027).
 
-## Lot 0 — réparer et sécuriser l’existant (en cours)
+## Lot 0 — réparer et sécuriser l’existant (code et déploiement faits ; tests sur appareils reportés)
 
 - [x] [FRONT/BACK] **Bug GPS** : les actions envoyées par `app.js` (`geoService`, `geoPause`, `geoPosition`) ne correspondaient pas au `switch` de `Api_Serveur.gs` (qui attendait `…_`) : « Action inconnue » à chaque clic. Corrigé dans `appscript/Api_Serveur.gs`. **À vérifier après publication d’une nouvelle version du déploiement** (la version réellement déployée n’a pas été vérifiée).
 - [x] [FRONT/BACK] **Notifications à la déconnexion** : `ead_push` n’était pas effacé, donc le compte suivant n’était jamais réabonné et recevait ou non les alertes du précédent. Corrigé : `app.js` efface `ead_push` et envoie le jeton au serveur avec `deconnexion` ; `Api_Notifs.gs` retire le jeton de tous les comptes, et l’abonnement retire le jeton des autres comptes (cas hors réseau).
 - [x] [BACK] **Faute `CONFIG.SHECA_PROD`** dans `appscript/code_2026/Code.gs` : remplacée par `CONFIG.SHEET_RECAP_PROD`. Le récap hôtel n’était jamais mis à jour. Ajout d’un `String(...)` pour que `.split` ne plante pas sur une cellule non textuelle.
 - [x] [REPO] Décisions reportées dans `TODO.md` (§0 bis) et `AGENTS.md`. Checklist de tests manuels : `TESTS_MANUELS.md`.
-- [x] [DATA] **Gare de Nantes** : adresse côté sud. Code corrigé (`Dispatch_Config.gs`, `runs_2027/Runs_Config.gs`) avec les coordonnées de la Gare Sud (`47.2159774, -1.5420802`). **Reste à faire à la main** : mettre la même valeur dans l’onglet `_Lieux` du classeur (les défauts ne s’appliquent qu’à l’installation) puis vérifier `_Trajets`.
-- [ ] [REPO] Marquer `prototype_2027/app_github/` comme obsolète (copie de `backstage/`, voir §7).
+- [x] [DATA] **Gare de Nantes** : adresse côté sud. Code corrigé (`Dispatch_Config.gs`, `runs_2027/Runs_Config.gs`) avec les coordonnées de la Gare Sud (`47.2159774, -1.5420802`), et valeur mise dans l’onglet `_Lieux` du classeur. Les durées de `_Trajets` restent à relire lors des tests.
+- [x] [REPO] `prototype_2027/app_github/` marqué comme obsolète (`README.md` ajouté dans le dossier, rien supprimé).
+- [x] [DEPLOIEMENT] Projet Apps Script recopié et nouvelle version du déploiement publiée.
+- [ ] [TEST] Tests sur appareils (checklist `TESTS_MANUELS.md`) : reportés, à faire plus tard.
+
+## Lot 3 — exports (à compléter avant le gel)
+
+- [ ] [BACK/DATA] **Immatriculations : case dédiée dans chaque fiche artiste.** Il faut créer une section (plaque, modèle, conducteur, jours) dans les fiches, aux colonnes Z à AC, lignes 17 à 26 (voir `IMMAT` dans `Dispatch_Config.gs`), puis la remplir artiste par artiste. Aujourd’hui cette section n’existe pas : l’export « 🚗 Immatriculations » répond « Aucune immatriculation d’artiste dans les fiches ». Les plaques de `_Runners` ne sortent pas non plus tant qu’aucun artiste n’a de plaque : à corriger (liste des runners même sans plaque d’artiste).
+- [x] [BACK] Export « 🍽️ Repas par jour » : vérifié sur le classeur de test (PDF et Google Doc créés). Correction `expTitre_` (erreur « reading 'setHeading' ») dans `Exports_Serveur.gs`.
 
 ## 1. Fondations données & API (bloquant)
 - [ ] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`.
@@ -149,7 +156,7 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [ ] [FRONT] Éviter l’appel `carte` et la recréation du minuteur à chaque rafraîchissement des données quand l’onglet carte est ouvert.
 - [ ] [FRONT] Carte hors ligne : Leaflet (unpkg) et les tuiles ne sont pas mis en cache par le service worker.
 
-- [x] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Code corrigé : « 🚄 Gare Nantes » pointe maintenant sur la Gare Sud (`47.2159774, -1.5420802`) dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`. **Reste** : mettre la même valeur dans l’onglet `_Lieux` du classeur, puis vérifier les durées de trajet liées à ce lieu (`_Trajets`).
+- [x] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Fait : « 🚄 Gare Nantes » pointe sur la Gare Sud (`47.2159774, -1.5420802`) dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`, et dans l’onglet `_Lieux`. Durées de `_Trajets` à relire lors des tests.
 
 ## 6. PWA, offline & notifications
 - [x] [FRONT] Service worker : cache versionné, réseau d’abord, pas de cache des appels API, fallback offline du shell, rechargement auto sur nouvelle version, bouton « Recharger complètement » **(existe)**.
@@ -178,7 +185,7 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [x] [BACK] Webhook AppSheet `doPostAppSheet` (écriture sans clé) : supprimé dans `appscript/code_2026/Code.gs` et `appscript/Api_Serveur.gs` (AppSheet n’est plus utilisé). Appliqué dans le projet Apps Script en service.
 - [x] [REPO] Code 2026 versionné dans `appscript/code_2026/` (recopié dans le projet Apps Script en service) (contact et IDs Drive de la feuille de route → Script Properties, couleurs des runners lues dans `_Runners`, liste des runners de `SuggestionRunner.gs` lue dans `_Runners` (type « Runner »), doublon `reconstruireDashboardRuns` levé) + `appsscript.json`. Reste à recopier dans le vrai projet Apps Script.
 - [ ] [TEST] Après recopie dans le projet Apps Script (à faire plus tard) : (1) « Mettre à jour Global Runs » : couleurs OK (fait) ; (2) « Générer Dashboard Général des Runners » : lance bien le dashboard 2026 ; (3) choix d’un runner en colonne R d’une fiche artiste → une ligne dans `_Indispo_Runners` (nom, jour, début = PU − 30 min sauf festival, fin = DO + 30 min, ID `Run Artiste: <fiche>_L<ligne>`) ; (4) la liste déroulante d’une ligne qui chevauche ne propose plus ce runner, une ligne sans chevauchement le propose encore ; (5) changer de runner ne laisse qu’une ligne d’indispo ; (6) modifier une heure ou un lieu (K:O) remet R à TODO et supprime l’indispo (comportement voulu, à confirmer).
-- [ ] [REPO] Supprimer ou marquer comme obsolète `prototype_2027/app_github/` (copie de `backstage/`).
+- [x] [REPO] `prototype_2027/app_github/` marqué comme obsolète (voir Lot 0).
 
 ## 8. Pages desktop / admin (préparation, usage ordi)
 > Cible : bureau (écran large), pas le terrain. Peut partager la même PWA/API mais avec une navigation/ mise en page adaptée desktop. Le manifeste force aujourd’hui `orientation: portrait`.

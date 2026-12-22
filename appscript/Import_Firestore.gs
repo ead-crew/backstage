@@ -72,7 +72,7 @@ function importRunDoc_(r) {
     do: s.do || "",
     lieuPu: s.lieuPu || "",
     lieuDo: s.lieuDo || "",
-    pax: Number(s.pax) || 0,
+    pax: String(s.pax || "").trim(), // texte tel que saisi (« 2+1 » reste « 2+1 »), comme l'API
     statut: s.statut || "",
     runner: s.runner || "",
     commentaire: s.commentaire || "",

@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-d";
+const VERSION = "2026.12.22-e";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -334,7 +334,24 @@ function arreterRunsFirestore() {
 }
 
 function bandeauTest() {
-  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Lecture seule : les statuts ne se modifient pas depuis ce mode.</div></div>`;
+  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Les boutons de statut n'écrivent que dans Firestore : le classeur et la production ne bougent pas.</div></div>`;
+}
+
+// Mode test : le statut est écrit dans Firestore seulement (pas d'appel à l'API, donc pas de classeur modifié).
+async function changerStatutFs(key, statut) {
+  const r = (A.runsFs || []).find(x => x.key === key);
+  if (!r || r.statut === statut || STATUTS_EN_ENVOI.has(key)) return;
+  STATUTS_EN_ENVOI.add(key);
+  try {
+    const db = await firestoreOuvert();
+    if (!db) { toast("Firestore non connecté", true); return; }
+    await Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString() });
+    toast("Statut enregistré dans Firestore (test) : " + statut);
+  } catch (err) {
+    toast("Firestore : " + err.message, true);
+  } finally {
+    STATUTS_EN_ENVOI.delete(key);
+  }
 }
 
 function rendreRunner() {
@@ -365,7 +382,7 @@ function rendreRunner() {
 function carteRunner(r, grande) {
   const annule = r.statut === "Run annulé";
   const idx = ETAPES.findIndex(e => e[0] === r.statut);
-  const etapes = testFirestore() ? "" : annule ? `<div class="rinfo"><b>Run annulé</b></div>` : `<div class="etapes">${ETAPES.map(([statut, libelle], i) =>
+  const etapes = annule ? `<div class="rinfo"><b>Run annulé</b></div>` : `<div class="etapes">${ETAPES.map(([statut, libelle], i) =>
     `<button data-statut="${statut}" data-key="${esc(r.key)}" class="${i <= idx ? "fait" : i === idx + 1 ? "prochain" : ""}">${libelle}</button>`).join("")}</div>`;
   const quand = r.debutMs ? dans(r.debutMs) : "";
   return `<div class="rcarte ${grande ? "grande" : ""} ${annule ? "annule" : ""}">
@@ -748,7 +765,11 @@ document.addEventListener("click", e => {
     return;
   }
   const statut = e.target.closest("[data-statut]");
-  if (statut) { changerStatut(statut.dataset.key, statut.dataset.statut); return; }
+  if (statut) {
+    if (testFirestore()) changerStatutFs(statut.dataset.key, statut.dataset.statut);
+    else changerStatut(statut.dataset.key, statut.dataset.statut);
+    return;
+  }
   const service = e.target.closest("[data-service]");
   if (service) { changerService(service.dataset.service === "1"); return; }
   const pause = e.target.closest("[data-pause]");

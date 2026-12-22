@@ -72,7 +72,7 @@ const RUNS_RUNNERS_DEFAUT = [
 const RUNS_LIEUX_DEFAUT = [
   ["🎪 EAD", "46.931372, -1.323698"],
   ["✈️ Aéroport Nantes", "Aéroport Nantes Atlantique, 44340 Bouguenais"],
-  ["🚄 Gare Nantes", "Gare de Nantes, 27 Bd de Stalingrad, 44000 Nantes"],
+  ["🚄 Gare Nantes", "47.2159774, -1.5420802"], // Gare Sud de Nantes (côté sud, pas la gare nord)
   ["🚄 Gare Montaigu", "Bd Alex Auvinet, 85600 Montaigu-Vendée"],
   ["🚄 Gare La Roche", "Pl. d'Estienne d'Orves, 85000 La Roche-sur-Yon"],
   ["🏨 St James Boufféré", "93 Rue du Fléchet, 85600 Montaigu-Vendée"],

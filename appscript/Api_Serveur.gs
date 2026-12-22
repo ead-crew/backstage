@@ -40,6 +40,8 @@ function apiRouter_(req) {
       case "moi":
         return { ok: true, utilisateur: apiProfil_(user) };
       case "deconnexion":
+        // Le jeton de notification de l'appareil ne doit plus recevoir les alertes de ce compte.
+        apiDesabonnerPush_(p.push);
         apiDeconnexion_(req.token);
         return { ok: true };
       case "poll":
@@ -74,11 +76,12 @@ function apiRouter_(req) {
         return est("loges") || est("dispatch") ? expRepas_() : refus;
       case "texteRuns":
         return est("loges") || est("dispatch") ? expTexteRuns_(p) : refus;
-      case "geoService_":
+      // Noms envoyés par app.js (les fonctions géo_ gardent leur nom côté serveur).
+      case "geoService":
         return est("runner") && user.runner ? geoService_(user.runner, p) : refus;
-      case "geoPause_":
+      case "geoPause":
         return est("runner") && user.runner ? geoPause_(user.runner, p) : refus;
-      case "geoPosition_":
+      case "geoPosition":
         return est("runner") && user.runner ? geoPosition_(user.runner, p) : refus;
       case "carte":
         return geoCarte_();

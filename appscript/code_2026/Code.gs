@@ -635,11 +635,12 @@ function syncRecapRunsBatch(ss, artSheet, idArt, artValues, bulkCache) {
 
 function syncRecapHotel() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const recapProd = ss.getSheetByName(CONFIG.SHECA_PROD);
+  const recapProd = ss.getSheetByName(CONFIG.SHEET_RECAP_PROD);
   const recapHotel = ss.getSheetByName("_Recap Hotel");
   if (!recapProd || !recapHotel) return;
   const data = recapProd.getDataRange().getValues();
-  const hotelRows = data.filter(r => r[3] && r[3].toString().toUpperCase() === "HOTEL").map(r => [r[2], r[1], r[6].split('-')[0], r[6], r[1], r[11]]);
+  // String(...) : une cellule date ou vide ne doit pas faire planter la synchro de tous les recaps.
+  const hotelRows = data.filter(r => r[3] && r[3].toString().toUpperCase() === "HOTEL").map(r => [r[2], r[1], String(r[6]).split('-')[0], r[6], r[1], r[11]]);
   if (recapHotel.getLastRow() > 1) recapHotel.getRange(2, 1, recapHotel.getLastRow(), 6).clearContent();
   if (hotelRows.length > 0) recapHotel.getRange(2, 1, hotelRows.length, 6).setValues(hotelRows);
 }

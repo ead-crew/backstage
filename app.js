@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.21-a";
+const VERSION = "2026.12.22-a";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -168,8 +168,10 @@ function afficherConnexion(message) {
 }
 
 function seDeconnecter(expiree) {
-  if (A.jeton && !expiree) api("deconnexion").catch(() => {});
-  ["ead_jeton", "ead_moi", "ead_donnees", "ead_onglet"].forEach(k => localStorage.removeItem(k));
+  // Le jeton de notification part avec la déconnexion (le serveur désabonne l'appareil du compte) ; api() lit le jeton de session tout de suite.
+  if (A.jeton && !expiree) api("deconnexion", { push: localStorage.getItem("ead_push") || "" }).catch(() => {});
+  // ead_push doit disparaître sinon le compte suivant sur ce téléphone n'est jamais réabonné.
+  ["ead_jeton", "ead_moi", "ead_donnees", "ead_onglet", "ead_push", "ead_push_erreur"].forEach(k => localStorage.removeItem(k));
   Object.assign(A, { jeton: null, moi: null, donnees: null, onglet: "" });
   clearInterval(A.minuteur);
   clearInterval(GEO.minuteur);

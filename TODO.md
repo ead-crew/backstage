@@ -8,8 +8,8 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 État actuel : la PWA est déjà fonctionnelle (runner, dispatch, loges, carte, « Moi », notifications Firebase, exports). Elle s’appuie sur le backend `prototype_2027/dispatch_web/` (fiches artistes + `key`/`etag`/`sheet`), pas encore sur `RUNS`.
 
 ## 0. Décisions
-- [x] [DECISION] **Source de vérité des runs** : modèle « onglet `RUNS` maître (1 ligne = 1 run, `ID Run` stable) + fiches artistes en lecture seule ». Le prototype est dans `prototype_2027/archive_table_RUNS/` : renommer le dossier (ce n’est plus une archive).
-- [x] [DECISION] **Où modifier les runs** : dans l’**application** uniquement — dashboard dispatch + fiche artiste en mode ordi (runs modifiables). Personne ne saisit à la main dans l’onglet `RUNS` (consultation/dépannage seulement). Les fiches artistes du Google Sheet affichent les runs en lecture seule ; pas de modification directe des cellules (synchro dans les deux sens = fragile). Panneau latéral Google Sheets : à revoir plus tard (§10).
+- [x] [DECISION] **Source de vérité des runs** : ~~modèle « onglet `RUNS` maître » (1 ligne = 1 run, `ID Run` stable) + fiches artistes en lecture seule~~ **Remplacée le 22/12/2026 par la base Firestore** (voir §0 bis). Le prototype est dans `prototype_2027/archive_table_RUNS/` : renommer le dossier (ce n’est plus une archive).
+- [x] [DECISION] **Où modifier les runs** : ~~dans l’**application** uniquement, fiches artistes en lecture seule~~ **Remplacée le 22/12/2026** : runs, riders et infos artiste se modifient dans l’app **ou** dans la fiche artiste Google Sheets, avec synchro (voir §0 bis).
 - [x] [DECISION] **Périmètre “hiver” vs “printemps”** : ordre validé (voir `AGENTS.md` § Ordre d’implémentation) : (1) fondation `RUNS` + app branchée dessus, (2) pages desktop/admin de préparation, (3) renforts PWA terrain (cache/offline, UX runner/loges, push, cuisine).
 - [x] [DECISION] **Authentification** : on garde le système actuel (code personnel aléatoire à 6 chiffres, stocké haché + salé, limite d’essais, jeton de session). La règle « mot de passe = nom de famille » est abandonnée (devinable, expose les données personnelles).
 - [x] [DECISION] **Noms des statuts** : ceux du code et du backend font foi : `A faire` / `En Route` / `Artiste OK` / `Terminé` / `Run annulé`.
@@ -32,6 +32,69 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
   - `creation-rider` est un rôle à part, avec un onglet dédié pour créer un artiste et lancer ses riders de façon plus ergonomique que dans l’onglet Riders.
   Reste à préciser : la vue « Moi » pour `creation-rider` (supposée oui).
 - [ ] [DECISION] **Cuisine “tickets” (type resto)** : valider le besoin réel (qui crée le ticket, qui le voit, quel contenu : artiste/loge/heure/plat/quantité/note). Confirmer le matériel (tablette en cuisine ? écran partagé ?) et le niveau de temps réel requis. À traiter comme module optionnel si matériel dispo.
+
+## 0 bis. Décisions 2027 (plan v2, après grilling, 22/12/2026)
+
+Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-dessous remplacent les lots « hiver / printemps » de `AGENTS.md`.
+
+**Règles du projet**
+- [x] [DECISION] **Zéro euro, aucune carte bancaire.** Firebase reste sur l’offre Spark. Si un quota est dépassé, le service se bloque mais ne facture rien. Ne jamais activer Blaze (donc pas de Cloud Functions ni de Cloud Storage : les photos sont des miniatures dans Firestore).
+- [x] [DECISION] **Rapide et léger** : pas de framework, pas d’étape de build, chaque écran chargé à la demande.
+- [x] [DECISION] **Réseau inégal** : l’app s’ouvre et se lit sans réseau ; les écritures attendent en file et partent au retour du réseau.
+- [x] [DECISION] **WhatsApp** pour tous les contacts (aucun appel ou message automatique dans un groupe : non réalisable gratuitement).
+- [x] [DECISION] **Dépôt** : on garde `backstage/` et on le fait évoluer. L’app actuelle reste en service jusqu’à la validation de la nouvelle.
+- [x] [DECISION] **Dates clés** : festival vendredi 23 et samedi 24 juillet 2027 ; runs attribués le jeudi 22 juillet ; notifications à partir du vendredi 23 juillet à 12 h ; tests réels début juillet ; gel des nouveautés le 9 juillet.
+
+**Données**
+- [x] [DECISION] **Firestore est la base centrale** (remplace l’onglet `RUNS` maître). Collections : `artistes`, `contacts` (téléphones et emails séparés pour limiter les accès), `riders`, `runs`, `inventaire`, `lieux`, `runners`, `todos`, `photos`, `reglages`, `journal`.
+- [x] [DECISION] **Modification à deux endroits** : riders, runs et infos artiste se modifient dans l’app **ou** dans la fiche artiste Google Sheets (remplace « lecture seule »). Synchro détaillée dans `AGENTS.md`.
+- [x] [DECISION] **Une fiche = un onglet Google Sheets par artiste**, comme aujourd’hui.
+- [x] [DECISION] **Import 2027** : la saisie a déjà commencé dans une copie du classeur 2026. Ne pas changer la structure des onglets avant l’import. Ne garder qu’un seul projet Apps Script actif (les déclencheurs ne se copient pas avec le script).
+- [x] [DECISION] **Conservation** : tout est conservé après le festival, sauf les positions GPS. Les allergies sont des données de santé : informer les artistes et pouvoir les effacer sur demande.
+
+**Riders et inventaire**
+- [x] [DECISION] **Inventaire = catalogue** (produits des riders, repas compris, et liste de courses). **Pas de suivi de stock.**
+- [x] [DECISION] Un produit absent de l’inventaire est accepté et signalé, puis ajouté par creation-rider ou admin. Renommer un produit le met à jour dans les riders.
+- [x] [DECISION] **Repas** : saisie comme aujourd’hui (produit, quantité, commentaire), comptés pour le jour du show. **Allergies** : restent dans les commentaires.
+
+**Runs**
+- [x] [DECISION] **Un run partagé a un seul statut** pour toute la voiture.
+- [x] [DECISION] **Statuts** : le runner appuie sur « En Route ». « Artiste OK » et « Terminé » passent tout seuls avec le GPS, avec un bouton « Annuler » (lot 4). Les artistes venus sans run sont gérés hors de l’app.
+
+**Notifications** (rien avant le vendredi 23 juillet à 12 h)
+- [x] [DECISION] **Runner** : run attribué, modifié, annulé, et rappel 15 min avant le pick-up.
+- [x] [DECISION] **Arrivée d’un artiste** : loges, cuisine, media, dispatch-run et admin.
+- [x] [DECISION] **Run annulé** : admin, en plus du runner concerné.
+- [x] [DECISION] « Artiste OK » **n’envoie aucune notification**. Les notifications de changement de statut envoyées au dispatch sont supprimées.
+- [x] [DECISION] Canal retenu : **Firebase Cloud Messaging** (remplace les points « à confirmer » ci-dessus).
+
+**Rôles** (un compte peut cumuler plusieurs rôles ; les vues s’additionnent ; accès ouverts dès la création du compte)
+- [x] [DECISION] `president` (accueil, artistes et contacts, riders, FDR, exports) · `creation-rider` (accueil, artistes, riders, runs, inventaire, todo, exports) · `admin` (tout, plus comptes, réglages, partage WhatsApp) · `dispatch-run` (dispatch, création et modification des runs, attribution, récap FDR, carte) · `loges` (riders en modification complète, préparation, arrivées, carte) · `cuisine` (nouveau : repas du jour, commentaires, heures d’arrivée, case « préparé » commune avec loges) · `runner` (mes runs, mode conduite, carte) · `media` (artistes arrivés, sans aucun contact).
+- [x] [DECISION] La timeline et « Moi » sont visibles par tous.
+
+**Sécurité**
+- [x] [DECISION] Apps Script vérifie le code à 6 chiffres puis délivre un jeton Firebase contenant les rôles. Les règles Firestore refusent tout par défaut et sont testées rôle par rôle (le dépôt est public).
+
+**Plan de secours pendant le festival**
+- [x] [DECISION] **Niveau 1** : téléphone sans réseau, données gardées, modifications envoyées au retour du réseau.
+- [x] [DECISION] **Niveau 2** : Firestore bloqué ou quota atteint → l’admin active le « Mode secours » pour tout le monde ; l’app passe par Apps Script et les fiches Sheets. Réglage stocké hors de Firestore. Retour à la normale : fiches Sheets recopiées dans Firestore avant de rouvrir l’écriture ; conflits comparés champ par champ, le plus récent gagne.
+- [x] [DECISION] **Niveau 3** : plus de réseau ou Google en panne → listings papier et groupe WhatsApp ou téléphone.
+
+**Limites gratuites à surveiller**
+- Firestore : 50 000 lectures et 20 000 écritures par jour. Objectif : moins de 25 000 lectures (à mesurer au lot 1).
+- Apps Script : 90 min de déclencheurs par jour (passage toutes les 5 min visé à moins de 10 s).
+- Realtime Database (positions GPS) : 10 Go par mois, 100 connexions simultanées.
+
+**Hors portée gratuite** : message automatique dans un groupe WhatsApp ; appel WhatsApp en un clic (le lien ouvre la conversation seulement) ; GPS téléphone verrouillé ou sur une autre app (OwnTracks après 2027).
+
+## Lot 0 — réparer et sécuriser l’existant (en cours)
+
+- [x] [FRONT/BACK] **Bug GPS** : les actions envoyées par `app.js` (`geoService`, `geoPause`, `geoPosition`) ne correspondaient pas au `switch` de `Api_Serveur.gs` (qui attendait `…_`) : « Action inconnue » à chaque clic. Corrigé dans `appscript/Api_Serveur.gs`. **À vérifier après publication d’une nouvelle version du déploiement** (la version réellement déployée n’a pas été vérifiée).
+- [x] [FRONT/BACK] **Notifications à la déconnexion** : `ead_push` n’était pas effacé, donc le compte suivant n’était jamais réabonné et recevait ou non les alertes du précédent. Corrigé : `app.js` efface `ead_push` et envoie le jeton au serveur avec `deconnexion` ; `Api_Notifs.gs` retire le jeton de tous les comptes, et l’abonnement retire le jeton des autres comptes (cas hors réseau).
+- [x] [BACK] **Faute `CONFIG.SHECA_PROD`** dans `appscript/code_2026/Code.gs` : remplacée par `CONFIG.SHEET_RECAP_PROD`. Le récap hôtel n’était jamais mis à jour. Ajout d’un `String(...)` pour que `.split` ne plante pas sur une cellule non textuelle.
+- [x] [REPO] Décisions reportées dans `TODO.md` (§0 bis) et `AGENTS.md`. Checklist de tests manuels : `TESTS_MANUELS.md`.
+- [x] [DATA] **Gare de Nantes** : adresse côté sud. Code corrigé (`Dispatch_Config.gs`, `runs_2027/Runs_Config.gs`) avec les coordonnées de la Gare Sud (`47.2159774, -1.5420802`). **Reste à faire à la main** : mettre la même valeur dans l’onglet `_Lieux` du classeur (les défauts ne s’appliquent qu’à l’installation) puis vérifier `_Trajets`.
+- [ ] [REPO] Marquer `prototype_2027/app_github/` comme obsolète (copie de `backstage/`, voir §7).
 
 ## 1. Fondations données & API (bloquant)
 - [ ] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`.
@@ -86,14 +149,14 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [ ] [FRONT] Éviter l’appel `carte` et la recréation du minuteur à chaque rafraîchissement des données quand l’onglet carte est ouvert.
 - [ ] [FRONT] Carte hors ligne : Leaflet (unpkg) et les tuiles ne sont pas mis en cache par le service worker.
 
-- [ ] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Corriger le lieu « 🚄 Gare Nantes » (adresse actuelle : « Gare de Nantes, 27 Bd de Stalingrad, 44000 Nantes » dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`) et, si elles existent, les coordonnées de la fiche lieu (`_Lieux`), utilisées par la carte et les trajets. Vérifier aussi les durées de trajet liées à ce lieu (`_Trajets`).
+- [x] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Code corrigé : « 🚄 Gare Nantes » pointe maintenant sur la Gare Sud (`47.2159774, -1.5420802`) dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`. **Reste** : mettre la même valeur dans l’onglet `_Lieux` du classeur, puis vérifier les durées de trajet liées à ce lieu (`_Trajets`).
 
 ## 6. PWA, offline & notifications
 - [x] [FRONT] Service worker : cache versionné, réseau d’abord, pas de cache des appels API, fallback offline du shell, rechargement auto sur nouvelle version, bouton « Recharger complètement » **(existe)**.
 - [ ] [FRONT] Tester installation PWA (Android + iOS « sur l’écran d’accueil ») et comportement standalone.
 - [x] [FRONT] Notifications push : activation, enregistrement du jeton, refus, test, alerte sonore appli ouverte **(existe)**.
 - [ ] [FRONT] Notifications : deep-link vers le run concerné au clic (aujourd’hui ouvre seulement l’appli) ; gérer la révocation.
-- [ ] [FRONT] **Bug** : à la déconnexion, `ead_push` reste en mémoire ; sur un téléphone partagé, le compte suivant n’est pas réabonné et les notifications partent vers le compte précédent. Effacer `ead_push` à la déconnexion (et désabonner côté serveur).
+- [x] [FRONT] **Bug** : à la déconnexion, `ead_push` reste en mémoire ; sur un téléphone partagé, le compte suivant n’est pas réabonné et les notifications partent vers le compte précédent. Effacer `ead_push` à la déconnexion (et désabonner côté serveur). **Corrigé (lot 0 2027, à vérifier sur téléphone : §3 de `TESTS_MANUELS.md`).**
 - [ ] [BACK] Vérifier quels événements métier déclenchent un push (run assigné, artiste à bord, changement critique) ; l’envoi Firebase existe (`Api_Notifs.gs`).
 - [x] [FRONT] UX sans notification : tout reste consultable par poll/rafraîchissement **(existe)**.
 
@@ -104,7 +167,7 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [x] [FRONT] « + Run » global présélectionne le premier artiste de la liste : forcer un choix explicite.
 - [ ] [FRONT] Éviter les doubles soumissions partout (déjà fait pour l’édition dispatch et loges ; fait pour statut runner et attribution ; reste les cases « préparé »).
 - [x] [FRONT] Corriger `VERSION` dans `app.js` (`2027.11.27-h`, daté dans le futur) : passée à `2026.12.21-a`.
-- [ ] [FRONT] Petits tests manuels de non-régression documentés (checklist de smoke test) faute de tests auto.
+- [x] [FRONT] Petits tests manuels de non-régression documentés (checklist de smoke test) faute de tests auto : `TESTS_MANUELS.md`.
 - [ ] [BACK] Nettoyer `_Indispo_Runners` : lancer `reconstruireIndispoRunners` (dans `appscript/code_2026/SuggestionRunner.gs`, à lancer à la main après recopie) pour la réinscrire depuis les runs affectés. Ne jamais lancer `resetEtReinitialiserRuns` (remet tous les runners à TODO). Nettoyer aussi les incohérences de données héritées (runners orphelins/accents, valeurs 00:00 modèle, entrées `_Indispo_Runners` orphelines) — ou les rendre inoffensives côté import.
 - [x] [BACK] Mots de passe : codes personnels hachés + salés, plus de mot de passe en clair dans la feuille des comptes (`Api_Comptes.gs`).
 - [x] [BACK] Retirer l’ancien mot de passe en clair de l’onglet `Utilisateurs` (AppSheet, colonne I) s’il est toujours là.

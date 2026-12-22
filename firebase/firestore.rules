@@ -1,0 +1,104 @@
+rules_version = '2';
+
+// Règles Firestore EAD Backstage 2027.
+// Principe : tout est refusé par défaut. Les rôles viennent du jeton Firebase délivré par Apps Script
+// (Api_Jeton.gs, claims « roles » et « runner »). Même matrice que appscript/Api_Roles.gs : à garder synchronisée.
+// Les tests par rôle sont dans firebase/tests/rules.test.mjs.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ----- Outils -----
+    // Connecté = jeton avec au moins un rôle (un compte sans rôle ne lit rien).
+    function connecte() {
+      return request.auth != null && 'roles' in request.auth.token && request.auth.token.roles.size() > 0;
+    }
+    function aUn(liste) {
+      return connecte() && request.auth.token.roles.hasAny(liste);
+    }
+    // Runner : seulement ses propres runs (le nom du runner est dans le jeton, et le rôle runner est exigé).
+    function monRun() {
+      return aUn(['runner']) && 'runner' in request.auth.token && request.auth.token.runner != ''
+        && resource.data.runner == request.auth.token.runner;
+    }
+
+    // ----- Artistes (fiche sans contacts) -----
+    match /artistes/{id} {
+      allow read: if aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges', 'cuisine', 'media']);
+      allow create, update: if aUn(['president', 'creation-rider', 'admin']);
+      // Loges : seul le statut de la loge (horodaté) se modifie depuis le terrain.
+      allow update: if aUn(['loges']) && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['statutLoge', 'statutLogeLe']);
+      allow delete: if aUn(['admin']);
+    }
+
+    // ----- Contacts (téléphones et emails, séparés des artistes pour limiter les accès) -----
+    match /contacts/{id} {
+      allow read: if aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges']);
+      allow write: if aUn(['president', 'creation-rider', 'admin']);
+    }
+
+    // ----- Riders -----
+    match /riders/{id} {
+      allow read: if aUn(['loges', 'creation-rider', 'president', 'admin', 'cuisine']);
+      allow write: if aUn(['loges', 'creation-rider', 'president', 'admin']);
+      // Cuisine : seule la case « préparé » (dans les produits) est commune avec les loges.
+      allow update: if aUn(['cuisine']) && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['produits']);
+    }
+
+    // ----- Runs -----
+    match /runs/{id} {
+      allow read: if aUn(['dispatch-run', 'creation-rider', 'president', 'admin', 'loges', 'cuisine']) || monRun();
+      allow create, update: if aUn(['dispatch-run', 'creation-rider', 'admin']);
+      // Runner : changer le statut de son propre run, rien d'autre.
+      allow update: if aUn(['runner']) && monRun() && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['statut', 'statutMajPar', 'statutMajLe']);
+      allow delete: if aUn(['admin']);
+    }
+
+    // ----- Inventaire (catalogue, pas de stock) -----
+    match /inventaire/{id} {
+      allow read: if aUn(['creation-rider', 'admin', 'loges', 'president', 'cuisine']);
+      allow write: if aUn(['creation-rider', 'admin']);
+    }
+
+    // ----- Lieux et runners (référentiels) -----
+    match /lieux/{id} {
+      allow read: if connecte();
+      allow write: if aUn(['admin']);
+    }
+    match /runners/{id} {
+      allow read: if aUn(['dispatch-run', 'admin', 'creation-rider', 'runner']);
+      allow write: if aUn(['admin']);
+    }
+
+    // ----- Todo commune -----
+    match /todos/{id} {
+      allow read, write: if aUn(['creation-rider', 'admin']);
+    }
+
+    // ----- Photos (miniatures) -----
+    match /photos/{id} {
+      allow read: if aUn(['loges', 'creation-rider', 'admin', 'president', 'dispatch-run']);
+      allow write: if aUn(['loges', 'creation-rider', 'admin']);
+    }
+
+    // ----- Réglages (dont le mode secours reste hors Firestore) -----
+    match /reglages/{id} {
+      allow read: if connecte();
+      allow write: if aUn(['admin']);
+    }
+
+    // ----- Journal : ajout seulement, lecture admin -----
+    match /journal/{id} {
+      allow create: if connecte();
+      allow read: if aUn(['admin']);
+    }
+
+    // Tout le reste est refusé.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

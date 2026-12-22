@@ -7,7 +7,6 @@
 
 const API_CFG = {
   SHEET_COMPTES: "_Comptes App",
-  ROLES: ["runner", "loges", "dispatch"],
   DUREE_SESSION_JOURS: 10,
   ESSAIS_MAX: 5,
   BLOCAGE_MINUTES: 10,
@@ -28,7 +27,7 @@ function apiComptes_() {
     API_COMPTES_CACHE.push({
       ligne: i + 2,
       nom,
-      roles: String(v[API_COL.ROLES - 1]).toLowerCase().split(/[,;\s]+/).filter(r => API_CFG.ROLES.indexOf(r) !== -1),
+      roles: apiRolesDe_(v[API_COL.ROLES - 1]),
       runner: String(v[API_COL.RUNNER - 1]).trim(),
       hash: String(v[API_COL.CODE - 1]).trim(),
       actif: v[API_COL.ACTIF - 1] === true || String(v[API_COL.ACTIF - 1]).toUpperCase() === "TRUE"
@@ -68,7 +67,7 @@ function apiConnexion_(nom, code) {
   const fin = Date.now() + API_CFG.DUREE_SESSION_JOURS * 86400000;
   props.setProperty("API_SESSION_" + apiHash_(jeton), JSON.stringify({ nom: compte.nom, fin }));
   dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.DERNIERE).setValue(new Date());
-  return { ok: true, token: jeton, utilisateur: apiProfil_(compte) };
+  return { ok: true, token: jeton, utilisateur: apiProfil_(compte), jetonFirebase: apiJetonFirebase_(compte) };
 }
 
 function apiUtilisateurDuJeton_(jeton) {
@@ -161,7 +160,7 @@ function apiInstallerComptes_(ss) {
   if (lignes.length) sheet.getRange(2, 1, lignes.length, 6).setValues(lignes);
   sheet.getRange("E2:E").insertCheckboxes();
   sheet.getRange("F2:F").setNumberFormat("dd/mm HH:mm");
-  sheet.getRange("B2:B").setNote("runner, loges, dispatch (plusieurs possibles, séparés par des virgules)");
+  sheet.getRange("B2:B").setNote("Rôles (séparés par des virgules) : " + API_ROLES.join(", ") + ". « dispatch » = dispatch-run.");
   if (runners) {
     sheet.getRange("C2:C").setDataValidation(SpreadsheetApp.newDataValidation()
       .requireValueInRange(runners.getRange("A2:A"), true).setAllowInvalid(false).build());

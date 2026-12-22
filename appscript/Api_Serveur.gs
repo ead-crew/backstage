@@ -34,11 +34,15 @@ function apiRouter_(req) {
     if (!user) return { ok: false, auth: false, message: "Session expirée, reconnecte-toi." };
     API_UTILISATEUR = user.nom;
     const est = role => user.roles.indexOf(role) !== -1;
+    const peut = capacite => apiPeut_(user, capacite);
     const refus = { ok: false, message: "Ton compte n'a pas accès à cette action." };
 
     switch (req.action) {
       case "moi":
         return { ok: true, utilisateur: apiProfil_(user) };
+      case "jetonFirebase":
+        // Le jeton Firebase dure une heure : l'app le renouvelle avant expiration, avec la session.
+        return { ok: true, jetonFirebase: apiJetonFirebase_(user) };
       case "deconnexion":
         // Le jeton de notification de l'appareil ne doit plus recevoir les alertes de ce compte.
         apiDesabonnerPush_(p.push);
@@ -49,7 +53,7 @@ function apiRouter_(req) {
       case "donnees":
         return { ok: true, donnees: apiDonneesPour_(user) };
       case "statut":
-        if (est("dispatch")) return dispChangerStatut_(p, null);
+        if (peut("statut")) return dispChangerStatut_(p, null);
         if (est("runner") && user.runner) return dispChangerStatut_(p, user.runner);
         return refus;
       case "abonnerPush":
@@ -57,25 +61,25 @@ function apiRouter_(req) {
       case "testPush":
         return apiEnvoyerPush_([user.nom], "🔔 Test", "Les notifications marchent sur cet appareil.");
       case "enregistrerRun":
-        return est("dispatch") ? dispEnregistrerRun_(p) : refus;
+        return peut("runsEdition") ? dispEnregistrerRun_(p) : refus;
       case "ajouterRun":
-        return est("dispatch") ? dispAjouterRun_(p) : refus;
+        return peut("runsEdition") ? dispAjouterRun_(p) : refus;
       case "lierArtiste":
-        return est("dispatch") ? dispLierArtiste_(p) : refus;
+        return peut("runsEdition") ? dispLierArtiste_(p) : refus;
       case "cocherProduit":
-        return est("loges") || est("dispatch") ? logCocher_(p) : refus;
+        return peut("ridersEdition") ? logCocher_(p) : refus;
       case "enregistrerProduit":
-        return est("loges") || est("dispatch") ? logEnregistrerProduit_(p) : refus;
+        return peut("ridersEdition") ? logEnregistrerProduit_(p) : refus;
       case "supprimerProduit":
-        return est("loges") || est("dispatch") ? logSupprimerProduit_(p) : refus;
+        return peut("ridersEdition") ? logSupprimerProduit_(p) : refus;
       case "photo":
-        return est("loges") || est("dispatch") ? logPhoto_(p) : refus;
+        return peut("ridersEdition") ? logPhoto_(p) : refus;
       case "exportImmat":
-        return est("loges") || est("dispatch") ? expImmatriculations_() : refus;
+        return peut("exports") ? expImmatriculations_() : refus;
       case "exportRepas":
-        return est("loges") || est("dispatch") ? expRepas_() : refus;
+        return peut("exports") ? expRepas_() : refus;
       case "texteRuns":
-        return est("loges") || est("dispatch") ? expTexteRuns_(p) : refus;
+        return peut("exports") ? expTexteRuns_(p) : refus;
       // Noms envoyés par app.js (les fonctions géo_ gardent leur nom côté serveur).
       case "geoService":
         return est("runner") && user.runner ? geoService_(user.runner, p) : refus;
@@ -127,18 +131,18 @@ function apiDonneesCompletes_() {
 function apiDonneesPour_(user) {
   const d = apiDonneesCompletes_();
   const profil = apiProfil_(user);
-  if (user.roles.indexOf("dispatch") !== -1) return Object.assign(d, { utilisateur: profil });
+  if (apiPeut_(user, "vueDispatch")) return Object.assign(d, { utilisateur: profil });
 
   const garder = {};
   d.runs.forEach(r => {
     const aMoi = user.roles.indexOf("runner") !== -1 && user.runner && r.runner === user.runner;
-    const festival = user.roles.indexOf("loges") !== -1 && (r.lieuPu === d.lieuFestival || r.lieuDo === d.lieuFestival);
+    const festival = apiPeut_(user, "vueLoges") && (r.lieuPu === d.lieuFestival || r.lieuDo === d.lieuFestival);
     if (aMoi || festival) garder[r.key] = Object.assign({}, r, { dispos: [], suggestion: "" });
   });
   const runs = Object.keys(garder).map(k => garder[k]);
   const fiches = {};
   runs.forEach(r => r.artistes.forEach(a => (fiches[a.sheet] = true)));
-  const loges = user.roles.indexOf("loges") !== -1;
+  const loges = apiPeut_(user, "vueLoges");
 
   return {
     version: d.version,

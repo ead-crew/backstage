@@ -1,0 +1,15 @@
+{
+  "name": "ead-backstage-firebase",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Règles Firestore EAD Backstage 2027 et tests par rôle (émulateur). Pas de build : l'app PWA ne dépend pas de ce dossier.",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project ead-backstage-test \"node --test tests/rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^13.0.0"
+  }
+}

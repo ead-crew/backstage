@@ -84,7 +84,7 @@ function dispNotifier_(evt) {
   if (evt.type === "statut") {
     const runner = apres.runner;
     const versFestival = apres.lieuDo === DISP_CFG.LIEU_FESTIVAL;
-    const dispatch = apiNomsParRole_("dispatch");
+    const dispatch = apiNomsParRole_("dispatch-run");
     const loges = apiNomsParRole_("loges");
     if (apres.statut === "En Route") {
       envois.push([dispatch, "🚗 " + runner + " en route", "Vers " + dispLieuCourt_(apres.lieuPu) + " pour " + qui]);

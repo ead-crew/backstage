@@ -108,7 +108,7 @@ function geoVerifierArrivee_(runner, pos) {
   const titre = "🚐 " + qui + (minutes <= 1 ? " arrive maintenant" : " arrive dans ~" + minutes + " min");
   const corps = "Avec " + runner + (run.pax ? " · " + run.pax + " pers." : "") + " → " + dispLieuCourt_(run.lieuDo);
   const conducteur = apiCompteDuRunner_(runner);
-  const cibles = Array.from(new Set(apiNomsParRole_("loges").concat(apiNomsParRole_("dispatch"))))
+  const cibles = Array.from(new Set(apiNomsParRole_("loges").concat(apiNomsParRole_("dispatch-run"))))
     .filter(n => !conducteur || n !== conducteur.nom);
   if (cibles.length) apiEnvoyerPush_(cibles, titre, corps);
   return { run: run.key, minutes };

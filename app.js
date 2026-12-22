@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-a";
+const VERSION = "2026.12.22-b";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -16,8 +16,8 @@ const $ = s => document.querySelector(s);
 
 const ONGLETS = [
   { cle: "runs", roles: ["runner"], icone: "🚐", nom: "Mes runs" },
-  { cle: "dispatch", roles: ["dispatch"], icone: "🗂️", nom: "Dispatch" },
-  { cle: "loges", roles: ["loges", "dispatch"], icone: "🎪", nom: "Loges" },
+  { cle: "dispatch", roles: ["dispatch-run", "admin"], icone: "🗂️", nom: "Dispatch" },
+  { cle: "loges", roles: ["loges", "cuisine", "president", "creation-rider", "dispatch-run", "admin"], icone: "🎪", nom: "Loges" },
   { cle: "carte", roles: null, icone: "🗺️", nom: "Carte" },
   { cle: "moi", roles: null, icone: "👤", nom: "Moi" }
 ];
@@ -133,6 +133,54 @@ async function ecrire(action, params, messageOk) {
   }
 }
 
+// ---------- Base Firestore (connexion par jeton, lot 1) ----------
+
+// Le jeton Firebase dure une heure côté serveur : on le renouvelle 10 min avant l'échéance, à la demande.
+const FS = { db: null, expire: 0, enCours: null };
+const FS_MARGE_MS = 10 * 60000;
+let ETAT_BASE = "";
+
+// Base Firestore ouverte avec le jeton du compte, ou null si Firebase n'est pas configuré ou si le jeton n'est pas délivré.
+async function firestoreOuvert() {
+  if (FS.db && Date.now() < FS.expire) return FS.db;
+  if (FS.enCours) return FS.enCours;
+  FS.enCours = (async () => {
+    if (!CFG.FIREBASE || !CFG.FIREBASE.apiKey || !window.firebase || !firebase.auth || !firebase.firestore) return null;
+    const rep = await api("jetonFirebase");
+    if (!rep.ok || !rep.jetonFirebase) return null;
+    if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE);
+    await firebase.auth().signInWithCustomToken(rep.jetonFirebase);
+    FS.db = firebase.firestore();
+    FS.expire = Date.now() + 3600000 - FS_MARGE_MS;
+    return FS.db;
+  })();
+  try {
+    return await FS.enCours;
+  } finally {
+    FS.enCours = null;
+  }
+}
+
+// Test de liaison pour l'écran Moi : lit la collection « lieux », autorisée à tout rôle connecté.
+async function etatBaseFirestore() {
+  try {
+    const db = await firestoreOuvert();
+    if (!db) return "⚠️ Pas encore reliée : le serveur n'a pas délivré de jeton Firebase (vérifie la propriété FIREBASE_SA_JSON).";
+    const snap = await db.collection("lieux").limit(1).get();
+    return "✅ Base connectée · lecture autorisée" + (snap.empty ? " (base encore vide)." : ".");
+  } catch (err) {
+    return "⚠️ Base : " + err.message;
+  }
+}
+
+async function deconnecterFirestore() {
+  FS.db = null;
+  FS.expire = 0;
+  if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth) {
+    await firebase.auth().signOut().catch(() => {});
+  }
+}
+
 // ---------- Connexion ----------
 
 function afficherConnexion(message) {
@@ -173,6 +221,8 @@ function seDeconnecter(expiree) {
   // ead_push doit disparaître sinon le compte suivant sur ce téléphone n'est jamais réabonné.
   ["ead_jeton", "ead_moi", "ead_donnees", "ead_onglet", "ead_push", "ead_push_erreur"].forEach(k => localStorage.removeItem(k));
   Object.assign(A, { jeton: null, moi: null, donnees: null, onglet: "" });
+  ETAT_BASE = "";
+  deconnecterFirestore();
   clearInterval(A.minuteur);
   clearInterval(GEO.minuteur);
   GEO.minuteur = null;
@@ -423,7 +473,7 @@ function etatNotifs() {
 }
 
 function rendreMoi() {
-  const roles = A.moi.roles.map(r => ({ runner: "Runner", loges: "Loges", dispatch: "Dispatch" }[r] || r)).join(", ");
+  const roles = A.moi.roles.map(r => ({ runner: "Runner", loges: "Loges", "dispatch-run": "Dispatch", president: "Président", "creation-rider": "Création rider", cuisine: "Cuisine", media: "Média", admin: "Admin" }[r] || r)).join(", ");
   const installer = estInstallee() ? "" : `<div class="bloc"><b>📲 Installer l'appli</b><div class="info">${estIOS()
     ? "Safari : bouton Partager ⬆️ puis « Sur l'écran d'accueil »."
     : "Chrome : menu ⋮ puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »)."}</div></div>`;
@@ -432,16 +482,24 @@ function rendreMoi() {
     ${installer}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
-    ${A.moi.roles.some(r => r === "loges" || r === "dispatch") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
+    ${A.moi.roles.some(r => r === "loges" || r === "dispatch-run" || r === "admin") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
       <div class="info">Un Google Doc et un PDF à jour sont créés dans le dossier « Exports » du Drive.</div>
       <div class="ligne"><button class="bouton gris" data-export="exportImmat">🚗 Immatriculations</button>
         <button class="bouton gris" data-export="exportRepas">🍽️ Repas par jour</button></div>
       <div class="info" id="mExports"></div></div>` : ""}
+    <div class="bloc moi"><b>🗄️ Base de données</b><div class="info" id="mBase">${esc(ETAT_BASE || "Appuie sur « Tester » pour vérifier la liaison avec la base.")}</div>
+      <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button></div></div>
     <div class="bloc moi"><b>🛠️ Ça bugge ?</b><div class="info">Recharge l'appli en effaçant les fichiers gardés sur le téléphone (tes runs et ta connexion sont conservés).</div>
       <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
       <div class="info">${esc(CFG.FESTIVAL)} · version ${esc(VERSION)}</div></div>`;
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
+  // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
+  $("#mBaseTester").onclick = async () => {
+    $("#mBase").textContent = "Test en cours…";
+    ETAT_BASE = await etatBaseFirestore();
+    if ($("#mBase")) $("#mBase").textContent = ETAT_BASE;
+  };
   $("#mTester").onclick = async () => {
     if (!localStorage.getItem("ead_push") && !(await activerNotifs(false))) { rendreMoi(); return; }
     const res = await api("testPush").catch(err => ({ ok: false, message: err.message }));

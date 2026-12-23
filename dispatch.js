@@ -251,7 +251,7 @@ window.Dispatch = (() => {
       <label>Lieu pick-up<select id="eLieuPu">${optionsLieux(r.lieuPu)}</select></label>
       <label>Lieu drop-off<select id="eLieuDo">${optionsLieux(r.lieuDo)}</select></label>
       <div class="deux">
-        <label>Personnes<input id="ePax" type="number" min="0" value="${esc(r.pax || "")}"></label>
+        <label>Personnes<input id="ePax" type="text" placeholder="ex. 2 ou 2+1" value="${esc(r.pax || "")}"></label>
         <label>Statut<select id="eStatut">${D.statuts.map(s => `<option ${s === r.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
       </div>
       <label>Runner<select id="eRunner">${runnersHtml}</select></label>

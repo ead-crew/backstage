@@ -190,6 +190,14 @@ function dispLierArtiste_(req) {
 
 function dispOnEdit(e) {
   if (!e || !e.range) return;
+  // Synchro avec l'appli (Sync_Serveur.gs) : on note seulement la modification (instantané). L'envoi se fait à la fin
+  // de ce déclencheur. Une erreur ici ne doit pas empêcher le reste du déclencheur.
+  let marque = null;
+  try {
+    if (typeof syncMarquerModification_ === "function") marque = syncMarquerModification_(e);
+  } catch (err) {
+    console.error("Synchro : " + err.message);
+  }
   const nom = e.range.getSheet().getName();
   if (nom === DISP_CFG.SHEET_JOURNAL) return;
   if (!nom.startsWith("_") || nom === "_Recap Runs" || nom === DISP_CFG.SHEET_RUNNERS || nom === DISP_CFG.SHEET_TRAJETS || nom === DISP_CFG.SHEET_INDISPOS) {
@@ -197,6 +205,14 @@ function dispOnEdit(e) {
   }
   if (!nom.startsWith("_") || nom === DISP_CFG.SHEET_RUNNERS) {
     PropertiesService.getScriptProperties().setProperty(DISP_PROP_DASHBOARD, "1");
+  }
+  // Envoi vers l'appli, en dernier : il attend quelques secondes pour regrouper une rafale de modifications.
+  if (marque) {
+    try {
+      syncTraiterApresDelai_(marque);
+    } catch (err) {
+      console.error("Synchro : " + err.message);
+    }
   }
 }
 
@@ -338,7 +354,7 @@ function dispRegrouper_(lignes) {
       key: cle, groupe: l.groupe, artistes: [membre], etag,
       sens: l.sens, pu: l.pu ? dispFormatHeure_(puMin === null ? 0 : puMin) : "", puMin,
       do: l.do, doMin: dispParseHeure_(l.do), lieuPu: l.lieuPu, lieuDo: l.lieuDo,
-      pax: Number(l.pax) || 0, paxTexte: l.pax, statut: l.statut || DISP_CFG.STATUTS[0], runner: l.runner,
+      pax: dispNombrePax_(l.pax), paxTexte: l.pax, statut: l.statut || DISP_CFG.STATUTS[0], runner: l.runner,
       commentaire: l.commentaire, jourForce: l.jourForce,
       jour: dispJourDuRun_(l.jourShow, l.sens, puMin, l.commentaire, l.jourForce)
     };
@@ -478,8 +494,8 @@ function dispValiderChamps_(c, refs) {
   if (c.statut && DISP_CFG.STATUTS.indexOf(c.statut) === -1) return { erreur: "Statut invalide." };
   if (c.runner && !refs.runners[c.runner]) return { erreur: "Runner inconnu : " + c.runner + ". Ajoute-le dans _Runners." };
   if (c.jour && !DISP_CFG.JOURS_FESTIVAL[c.jour]) return { erreur: "Jour invalide." };
-  const pax = c.pax === "" || c.pax === null || c.pax === undefined ? "" : Number(c.pax);
-  if (pax !== "" && !(pax >= 0)) return { erreur: "Nombre de personnes invalide." };
+  // Le pax est du texte libre (« 2 », « 2+1 », « 3 + chauffeur ») : on le garde tel quel.
+  const pax = c.pax === "" || c.pax === null || c.pax === undefined ? "" : String(c.pax).trim();
 
   return {
     sens: c.sens, pu: dispFormatHeure_(puMin), lieuPu: c.lieuPu, do: dispFormatHeure_(doMin), lieuDo: c.lieuDo,

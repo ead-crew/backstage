@@ -110,7 +110,22 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [ ] [CONFIG] Vérifier que `API_URL` dans `config.js` est bien le déploiement de la copie 2027 (condition pour comparer Firestore et le classeur).
 - [ ] [DATA] Anciennes sous-collections `runs/{id}/contact` créées par un import antérieur : orphelines, à supprimer.
 
-Reporté au lot 2 : synchronisation Sheet ↔ Firestore (onEdit et passage toutes les 5 min), désactivation des anciens déclencheurs de `code_2026`, remplacement des `key` / `etag` / `sheet` dans `dispatch.js`, `loges.js` et `app.js`.
+Synchro Sheet ↔ Firestore : **codée, à valider sur une copie du classeur** (`appscript/Sync_Logique.gs`, `appscript/Sync_Serveur.gs`, tests `npm run test:sync` dans `firebase/`).
+- [x] [SYNC] Fiche → Firestore par **file d'attente** : une modification de cellule est seulement notée (`syncMarquerModification_` via `dispOnEdit`, sans verrou ni appel réseau) ; l'envoi se fait en lot, un traitement à la fois (`syncTraiterFile_`), ~3 s après la dernière modification ou par le déclencheur d'une minute (`syncPasseriodique`). Remplace la synchro immédiate sous verrou, qui échouait avec « Quelqu'un d'autre enregistre en ce moment ». Un élément en échec est repris 8 fois puis noté dans `_Journal`.
+- [x] [SYNC] Firestore → fiche : immédiat depuis l'app (`synchroRun`) et passage toutes les 5 min (même déclencheur). Menu « Installer le déclencheur de synchro » (l'installation complète est longue).
+- [x] [SYNC] Identifiants stables : run (colonne V, `{idArtiste}-R001`), produit (colonne J masquée, `{idArtiste}-P001`).
+- [x] [SYNC] Conflit champ par champ : l'appli gagne, la cellule est signalée (fond rouge + note).
+- [x] [SYNC] Anciens écrivains de `code_2026` désactivés (`syncRecapRunsVersFiches`, `gererModifRecapVersFiche`, remise du runner à « TODO » à chaque modification d'heure).
+- [x] [SYNC] Règles Firestore : le runner peut poser `aSynchroniserSheet` (test ajouté).
+- [ ] [TEST] Valider sur une copie du classeur : aller-retour, conflit, suppression archivée, produit ajouté dans la fiche, run dupliqué. Pas encore exécuté contre Google Sheets ni Firestore réels.
+- [x] [SYNC] Pax en texte libre (« 2 », « 2+1 », « 3 + chauffeur ») : affiché tel quel, colonne P au format texte dans la fiche. Le nombre de places est la somme des nombres trouvés (`dispNombrePax_`, testé).
+- [ ] [TODO] Synchro des infos artiste (fiche ↔ Firestore) : à faire plus tard ; décider d'abord quels champs sont modifiables depuis la fiche.
+- [ ] [TODO] Tests de bout en bout sur la copie : appli → fiche (statut runner, produit), conflits appli/fiche sur un même champ.
+- [ ] [TODO] Limite connue : suppression d'un produit dans l'appli sans marqueur (la fiche peut le faire revenir).
+- [x] [DECISION] Limite de 51 lignes par artiste : non contrôlée, jugée sans risque (23/12/2026).
+- [x] [SYNC] Suppression dans la fiche : produit et run sont copiés dans la collection `archives` (racine de Firestore) avant d'être supprimés ; un run effacé en entier (colonne V comprise) est retrouvé en comparant avec Firestore.
+
+Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`, `loges.js` et `app.js`.
 
 ## Lot 3 — exports (à compléter avant le gel)
 

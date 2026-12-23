@@ -89,6 +89,9 @@ function apiRouter_(req) {
         return est("runner") && user.runner ? geoPosition_(user.runner, p) : refus;
       case "carte":
         return geoCarte_();
+      case "synchroRun":
+        // Écrit tout de suite un run modifié dans l'appli vers sa fiche (Sync_Serveur.gs).
+        return syncRunApi_(p.key, user, peut("statut") || peut("runsEdition"));
       default:
         return { ok: false, message: "Action inconnue : " + req.action };
     }

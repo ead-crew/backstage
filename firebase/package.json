@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project ead-backstage-test \"node --test tests/rules.test.mjs\"",
-    "test:import": "node --test tests/import_convert.test.mjs"
+    "test:import": "node --test tests/import_convert.test.mjs",
+    "test:sync": "node --test tests/sync_logique.test.mjs tests/dispatch_pax.test.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

@@ -20,6 +20,13 @@ function dispJourDuRun_(jourShow, sens, puMin, commentaire, jourForce) {
   return ordre[idx] || "";
 }
 
+// Nombre de personnes pour les calculs de places, à partir du texte saisi (le pax reste du texte, affiché tel quel).
+// Somme des nombres trouvés : « 2 » -> 2, « 2+1 » -> 3, « 3 + chauffeur » -> 3, « ? » ou vide -> 0.
+function dispNombrePax_(texte) {
+  const nombres = String(texte === null || texte === undefined ? "" : texte).match(/\d+/g) || [];
+  return nombres.reduce((somme, n) => somme + Number(n), 0);
+}
+
 function dispAnalyser_(runs, refs) {
   runs.forEach(r => {
     r.alertes = [];

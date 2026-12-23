@@ -15,6 +15,9 @@ function dispOnOpen() {
     .addItem("👤 Générer les codes des comptes de l'appli", "apiGenererCodes")
     .addItem("🔔 Configurer les notifications", "apiConfigurerNotifs")
     .addItem("🔗 Relier la base de données (hôtels, contacts crew)", "logRelierBdd")
+    .addItem("🔄 Renvoyer toutes les fiches vers l'appli", "syncImporterRiders")
+    .addItem("⏱️ Installer le déclencheur de synchro", "syncInstallerDeclencheur")
+    .addItem("🧾 Heures et pax en texte (fiches)", "syncFormatsMenu")
     .addSeparator()
     .addItem("⚙️ Installer / réparer", "dispInstaller")
     .addToUi();
@@ -145,13 +148,15 @@ function dispPreparerFiches_(ss) {
       enteteFait.setValue("Prêt").setFontWeight("bold");
       fait.insertCheckboxes();
     }
+    // Identifiant stable des produits (colonne J, masquée) : Sync_Serveur.gs.
+    if (typeof syncPreparerFiche_ === "function") syncPreparerFiche_(sheet);
     rapport.ok++;
   });
   return rapport;
 }
 
 function dispInstallerDeclencheurs_(ss) {
-  const handlers = ["dispOnEdit", "dispOnChange", "dispOnOpen", "dispRafraichirSiBesoin", "apiRappels"];
+  const handlers = ["dispOnEdit", "dispOnChange", "dispOnOpen", "dispRafraichirSiBesoin", "apiRappels", "syncPasseriodique"];
   ScriptApp.getProjectTriggers()
     .filter(t => handlers.indexOf(t.getHandlerFunction()) !== -1)
     .forEach(t => ScriptApp.deleteTrigger(t));
@@ -161,6 +166,9 @@ function dispInstallerDeclencheurs_(ss) {
   ScriptApp.newTrigger("dispOnOpen").forSpreadsheet(ss).onOpen().create();
   ScriptApp.newTrigger("dispRafraichirSiBesoin").timeBased().everyMinutes(1).create();
   if (typeof apiRappels === "function") ScriptApp.newTrigger("apiRappels").timeBased().everyMinutes(5).create();
+  // Synchro (Sync_Serveur.gs) : toutes les minutes, vide la file des modifications des fiches ; toutes les 5 min,
+  // écrit dans les fiches ce que l'appli a changé.
+  ScriptApp.newTrigger("syncPasseriodique").timeBased().everyMinutes(1).create();
 }
 
 // ==========================================

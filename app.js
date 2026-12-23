@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.22-l";
+const VERSION = "2026.12.23-m";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -434,8 +434,13 @@ async function changerStatutFs(key, statut) {
   if (!db) { toast("Firestore non connecté : statut non enregistré", true); return; }
   // On n'attend pas le serveur : hors ligne, l'écriture reste sur le téléphone et part au retour du réseau.
   // L'écran se met à jour tout de suite (le cache local compte la modification).
-  Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString() }).then(
-    () => toast("Statut enregistré : " + statut),
+  // aSynchroniserSheet : Apps Script reportera le statut dans la fiche (tout de suite, ou au passage des 5 min).
+  Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString(), aSynchroniserSheet: true }).then(
+    () => {
+      toast("Statut enregistré : " + statut);
+      // Demande immédiate de synchro vers la fiche. Hors ligne ou en erreur, le passage des 5 min rattrape.
+      api("synchroRun", { key }).catch(() => {});
+    },
     err => toast("Firestore : " + err.message, true)
   );
   if (!navigator.onLine) toast("Hors ligne : statut gardé sur le téléphone, envoi au retour du réseau");

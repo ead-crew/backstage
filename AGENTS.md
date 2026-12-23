@@ -96,3 +96,7 @@ Avant tout commit (ou ajout de fichier) dans `appscript/`, faire un **audit de c
 - Les noms d’actions sont des **chaînes** du `switch`, pas des fonctions : elles n’ont pas de `_`. La protection tient aux **fonctions**, qui doivent toutes se terminer par `_` (`geoService_`, `apiDesabonnerPush_`…) pour ne pas être appelables par `google.script.run`. Ne jamais renommer une fonction du serveur sans son `_`.
 - Le réseau du site est mauvais : privilégier des messages d’erreur clairs, éviter les appels inutiles, et limiter les écritures conflictuelles.
 - Référence fonctionnelle détaillée : `agent_chats/analyse_app2026.md`.
+
+
+## Règles à respecter dans les chats
+- Parle moi en francais

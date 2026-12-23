@@ -52,9 +52,10 @@ service cloud.firestore {
     match /runs/{id} {
       allow read: if aUn(['dispatch-run', 'creation-rider', 'president', 'admin', 'loges', 'cuisine']) || monRun();
       allow create, update: if aUn(['dispatch-run', 'creation-rider', 'admin']);
-      // Runner : changer le statut de son propre run, rien d'autre.
+      // Runner : changer le statut de son propre run, rien d'autre. Le marqueur « aSynchroniserSheet » demande
+      // à Apps Script de reporter le statut dans la fiche (Sync_Serveur.gs).
       allow update: if aUn(['runner']) && monRun() && request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['statut', 'statutMajPar', 'statutMajLe']);
+        .hasOnly(['statut', 'statutMajPar', 'statutMajLe', 'aSynchroniserSheet']);
       allow delete: if aUn(['admin']);
     }
 

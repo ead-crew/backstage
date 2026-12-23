@@ -24,6 +24,10 @@ const CONFIG = {
 // SYNCHRO BATCH (DEPUIS LA FEUILLE VERS LES FICHES)
 // ==========================================
 function syncRecapRunsVersFiches(ss) {
+  // Désactivé (synchro 2027, Sync_Serveur.gs) : cette copie par position de ligne réécrivait les fiches.
+  // Les runs se modifient dans l'appli ou dans la fiche, et la synchro garde les IDs. Ne pas réactiver.
+  console.warn("syncRecapRunsVersFiches désactivé : les fiches ne sont plus réécrites depuis _Recap Runs.");
+  return;
   console.log("=== DEBUT DE LA SYNCHRO BATCH RUNS -> FICHES ===");
   const recapSheet = ss.getSheetByName("_Recap Runs");
   if (!recapSheet) {
@@ -263,7 +267,7 @@ function onEdit(e) {
       mettreAJourIndisponibiliteRunner(sheet, row);
       configurerMenuDeroulantArtiste(sheet, row);
     } else if (col >= 11 && col <= 15 && row >= 17 && row <= 50) {
-      sheet.getRange(row, 18).setValue("TODO"); // le run assigné n'est plus valable
+      // Ne plus remettre le runner à « TODO » : changer une heure ou un lieu ne doit jamais effacer le runner (synchro 2027).
       mettreAJourIndisponibiliteRunner(sheet, row);
       configurerMenuDeroulantArtiste(sheet, row);
     }
@@ -282,6 +286,8 @@ function onEdit(e) {
 
 
 function gererModifRecapVersFiche(sheetName, row) {
+  // Désactivé (synchro 2027) : les recaps ne réécrivent plus les fiches (voir Sync_Serveur.gs).
+  return;
   const configs = {
     "_Recap Produits":    { artCol: 2, idCol: 14, startRow: 17, regex: /_P(\d+)/,   startCol: 1,  numCols: 4 },  
     "_Recap Invitations": { artCol: 2, idCol: 8,  startRow: 17, regex: /_INV_(\d+)/, startCol: 6,  numCols: 4 },  

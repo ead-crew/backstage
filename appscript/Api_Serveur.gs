@@ -47,8 +47,8 @@ function apiRouter_(req) {
     if (req.action === "secoursDesactiver") return est("admin") ? secoursDesactiver_(user) : refus;
     const secours = secoursEtat_();
     if (secours.actif && API_ACTIONS_ECRITURE.indexOf(req.action) !== -1) {
-      if (secours.retour) return { ok: false, secours: true, message: "Retour à la normale en cours : les modifications sont fermées quelques minutes." };
-      if (API_ACTIONS_RIDERS.indexOf(req.action) !== -1) return { ok: false, secours: true, message: "Mode secours : les riders sont en lecture seule." };
+      if (secours.retour) return { ok: false, secours: secours, message: "Retour à la normale en cours : les modifications sont fermées quelques minutes." };
+      if (API_ACTIONS_RIDERS.indexOf(req.action) !== -1) return { ok: false, secours: secours, message: "Mode secours : les riders sont en lecture seule." };
     }
 
     switch (req.action) {

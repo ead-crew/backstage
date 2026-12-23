@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.23-n";
+const VERSION = "2026.12.23-o";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -81,7 +81,7 @@ async function api(action, params) {
     seDeconnecter(true);
     throw new Error(json.message);
   }
-  if (json.secours) majSecours(json.secours);
+  if (json.secours && typeof json.secours === "object") majSecours(json.secours);
   return json;
 }
 

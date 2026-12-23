@@ -104,12 +104,13 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [x] [BACK] 8 rôles (`appscript/Api_Roles.gs`, alias `dispatch` → `dispatch-run`), connexion par code à 6 chiffres puis jeton Firebase délivré par Apps Script (`Api_Jeton.gs`).
 - [x] [FRONT] `donnees.js` : lecture en direct, cache hors ligne, écritures en file d’attente, déconnexion refusée tant qu’une écriture attend.
 - [x] [DATA] Import du classeur 2027 dans Firestore (`Import_Firestore.gs`, aperçu puis exécution, propriété `IMPORT_AUTORISE` retirée après usage) : 31 artistes, 81 runs, 11 runners, 13 lieux. Riders et photos non importés (lot suivant).
-- [x] [FRONT] Mode test « runs Firestore » dans l’écran runner (derrière le réglage local `ead_test_firestore`) : lecture, statuts écrits dans Firestore seulement, boutons WhatsApp (message et appel) par artiste.
+- [x] [FRONT] Runs du runner lus dans Firestore (écoute en direct, cache hors ligne) : statuts écrits dans Firestore puis reportés dans la fiche, boutons WhatsApp (message et appel) par artiste. Le réglage de test `ead_test_firestore` est retiré (23/12/2026) ; repli sur l'API tant que Firestore ne répond pas et pendant le mode secours.
+- [x] [DECISION] On reste sur Firestore pour le moment (23/12/2026) ; on réévaluera plus tard avec la mesure des lectures (compteur dans Moi).
 - [x] [DECISION] Tous les runners lisent les contacts des artistes (téléphone et email, via `contacts/`). L’app n’affiche que le téléphone. Risque connu : les emails restent lisibles par un client Firestore direct.
 - [x] [TEST] Confirmé sur appareil (23/12/2026) : règles publiées dans la console, bouton WhatsApp, déconnexion hors ligne. Reste : retirer le réglage de test avant la bascule en production (lot 2 ou 4).
 - [ ] [CONFIG] `API_URL` dans `config.js` pointe aujourd'hui sur le déploiement `ead-backstage-test`. À repointer vers le déploiement de production avant la bascule.
 - [ ] [TEST] **Mesurer les quotas Firestore sur une journée simulée** (objectif : moins de 25 000 lectures par jour) pour décider de rester sur Firestore. Point de décision du lot 1.
-- [ ] [DATA] Anciennes sous-collections `runs/{id}/contact` créées par un import antérieur : orphelines, à supprimer.
+- [ ] [DATA] Anciennes sous-collections `runs/{id}/contact` : script prêt (`Nettoyage_Firestore.gs`, aperçu puis suppression). **À lancer dans l'éditeur Apps Script.**
 
 Synchro Sheet ↔ Firestore : **codée, à valider sur une copie du classeur** (`appscript/Sync_Logique.gs`, `appscript/Sync_Serveur.gs`, tests `npm run test:sync` dans `firebase/`).
 - [x] [SYNC] Fiche → Firestore par **file d'attente** : une modification de cellule est seulement notée (`syncMarquerModification_` via `dispOnEdit`, sans verrou ni appel réseau) ; l'envoi se fait en lot, un traitement à la fois (`syncTraiterFile_`), ~3 s après la dernière modification ou par le déclencheur d'une minute (`syncPasseriodique`). Remplace la synchro immédiate sous verrou, qui échouait avec « Quelqu'un d'autre enregistre en ce moment ». Un élément en échec est repris 8 fois puis noté dans `_Journal`.

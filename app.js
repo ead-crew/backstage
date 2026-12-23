@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.23-p";
+const VERSION = "2026.12.23-q";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -392,6 +392,7 @@ function lancer() {
   if (!visibles.some(o => o.cle === A.onglet)) A.onglet = visibles[0].cle;
   dessinerOnglets();
   afficherSecours();
+  localStorage.removeItem("ead_test_firestore"); // ancien réglage du mode test : les runs viennent de Firestore pour tout le monde
   if (A.donnees) rendre();
   else $("#vue").innerHTML = `<div class="vide">Chargement…</div>`;
   rafraichir();
@@ -421,17 +422,18 @@ function rendre() {
 
 // ---------- Écran runner ----------
 
-// Mode test « runs depuis Firestore » : activé depuis Moi (drapeau dans localStorage). Lecture seule ; l'API reste la source de production.
+// Les runs du runner viennent de Firestore (écoute en direct, cache hors ligne). Repli sur l'API tant que Firestore n'a
+// rien livré (base non configurée, jeton refusé) et pendant le mode secours.
 let RUNS_FS_STOP = null;
-let CONTACTS_STOP = null; // écoute des téléphones (collection contacts), mode test
+let CONTACTS_STOP = null; // écoute des téléphones (collection contacts)
 let CONTACTS_TEL = {};    // identifiant artiste -> téléphone
-function testFirestore() {
-  return localStorage.getItem("ead_test_firestore") === "1" && !secoursActif();
+function runsFirestoreActifs() {
+  return !secoursActif() && Array.isArray(A.runsFs);
 }
 
-// Runs du runner affichés : API (production) ou Firestore (mode test).
+// Runs du runner affichés : Firestore, sinon API.
 function runsDuRunner() {
-  if (testFirestore()) return (A.runsFs || []).filter(r => r.runner === A.moi.runner);
+  if (runsFirestoreActifs()) return A.runsFs.filter(r => r.runner === A.moi.runner);
   return A.donnees.runs.filter(r => r.runner === A.moi.runner);
 }
 
@@ -455,7 +457,7 @@ function runFsVersApp(d) {
 
 // Écoute en direct des runs du runner dans Firestore. Les règles ne donnent que ses propres runs.
 async function demarrerRunsFirestore() {
-  if (!testFirestore() || !A.moi || !A.moi.runner || RUNS_FS_STOP) return;
+  if (secoursActif() || !A.moi || !A.moi.runner || RUNS_FS_STOP) return;
   try {
     const db = await firestoreOuvert();
     if (!db || RUNS_FS_STOP) return;
@@ -500,7 +502,7 @@ const ICONE_TEL = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="
 // le lien ouvre la conversation, et l'appel se lance depuis l'icône d'appel de WhatsApp.
 function lignesArtistes(r, annule) {
   return r.artistes.map(a => {
-    const tel = testFirestore() && !annule ? CONTACTS_TEL[a.idArtiste] : "";
+    const tel = runsFirestoreActifs() && !annule ? CONTACTS_TEL[a.idArtiste] : "";
     const lien = tel ? "https://wa.me/" + telInternational(tel).replace(/^\+/, "") : "";
     const actions = lien ? `<span class="actions">` +
       `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Message WhatsApp à ${esc(a.nom)}" title="Message WhatsApp">${ICONE_SMS}</a>` +
@@ -510,11 +512,7 @@ function lignesArtistes(r, annule) {
   }).join("");
 }
 
-function bandeauTest() {
-  return `<div class="bloc moi"><b>🧪 Test : runs lus dans Firestore</b><div class="info">Les boutons de statut n'écrivent que dans Firestore : le classeur et la production ne bougent pas.</div></div>`;
-}
-
-// Mode test : le statut est écrit dans Firestore seulement (pas d'appel à l'API, donc pas de classeur modifié).
+// Le statut est écrit dans Firestore ; Apps Script le reporte dans la fiche (tout de suite, ou au passage des 5 min).
 async function changerStatutFs(key, statut) {
   const r = (A.runsFs || []).find(x => x.key === key);
   if (!r || r.statut === statut) return;
@@ -528,6 +526,11 @@ async function changerStatutFs(key, statut) {
       toast("Statut enregistré : " + statut);
       // Demande immédiate de synchro vers la fiche. Hors ligne ou en erreur, le passage des 5 min rattrape.
       api("synchroRun", { key }).catch(() => {});
+      // Un runner qui part sur un run n'est plus en pause (comme dans l'API).
+      if ((statut === "En Route" || statut === "Artiste OK") && monEtat().pause) {
+        api("geoPause", { pause: false }).then(() => rafraichir()).catch(() => {});
+      }
+      envoyerPosition();
     },
     err => toast("Firestore : " + err.message, true)
   );
@@ -544,11 +547,10 @@ function rendreRunner() {
   const actifs = runs.filter(r => r.statut !== "Terminé" && r.statut !== "Run annulé");
   const finis = runs.filter(r => actifs.indexOf(r) === -1);
   if (!runs.length) {
-    const attente = testFirestore() && !A.runsFs ? "Chargement des runs depuis Firestore…" : "Aucun run pour toi pour l'instant.<br>Tu recevras une notification dès qu'on t'en attribue un.";
-    $("#vue").innerHTML = (testFirestore() ? bandeauTest() : "") + barreService() + `<div class="vide">${attente}</div>`;
+    $("#vue").innerHTML = barreService() + `<div class="vide">Aucun run pour toi pour l'instant.<br>Tu recevras une notification dès qu'on t'en attribue un.</div>`;
     return;
   }
-  let html = (testFirestore() ? bandeauTest() : "") + barreService();
+  let html = barreService();
   if (actifs.length) {
     html += `<div class="titre-section">Prochain run</div>` + carteRunner(actifs[0], true);
     if (actifs.length > 1) html += `<div class="titre-section">Ensuite</div>` + actifs.slice(1).map(r => carteRunner(r, false)).join("");
@@ -751,8 +753,7 @@ function rendreMoi() {
       <div class="info" id="mExports"></div></div>` : ""}
     <div class="bloc moi"><b>🗄️ Base de données</b><div class="info" id="mBase">${esc(ETAT_BASE || "Appuie sur « Tester » pour vérifier la liaison avec la base.")}</div>
       <div class="info">📊 Lectures facturées aujourd'hui sur ce téléphone : <b>${Donnees.lectures()}</b> (quota gratuit : 50 000 par jour pour tout le projet).</div>
-      <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button>
-        <button class="bouton gris" id="mRunsTest">${testFirestore() ? "Désactiver" : "Activer"} les runs Firestore (test)</button></div></div>
+      <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button></div></div>
     <div class="bloc moi"><b>🛠️ Ça bugge ?</b><div class="info">Recharge l'appli en effaçant les fichiers gardés sur le téléphone (tes runs et ta connexion sont conservés).</div>
       <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
@@ -766,17 +767,6 @@ function rendreMoi() {
   };
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
-  // Mode test : lit les runs depuis Firestore en lecture seule. Réservé aux tests avant la bascule de production.
-  $("#mRunsTest").onclick = () => {
-    if (testFirestore()) {
-      localStorage.removeItem("ead_test_firestore");
-      arreterRunsFirestore();
-    } else {
-      localStorage.setItem("ead_test_firestore", "1");
-      demarrerRunsFirestore();
-    }
-    rendreMoi();
-  };
   $("#mBaseTester").onclick = async () => {
     $("#mBase").textContent = "Test en cours…";
     ETAT_BASE = await etatBaseFirestore();
@@ -956,7 +946,7 @@ document.addEventListener("click", e => {
   }
   const statut = e.target.closest("[data-statut]");
   if (statut) {
-    if (testFirestore()) changerStatutFs(statut.dataset.key, statut.dataset.statut);
+    if (runsFirestoreActifs()) changerStatutFs(statut.dataset.key, statut.dataset.statut);
     else changerStatut(statut.dataset.key, statut.dataset.statut);
     return;
   }

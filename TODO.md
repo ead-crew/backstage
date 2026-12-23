@@ -129,7 +129,19 @@ Synchro Sheet ↔ Firestore : **codée, à valider sur une copie du classeur** (
 
 - [x] [SECOURS] **Mode secours** (23/12/2026) : `Secours_Serveur.gs` (réglage dans les propriétés du script, activation et retour par l'admin, file de synchro en pause, retour = fiches recopiées dans Firestore puis écritures rouvertes, alerte aux admins), `Api_Serveur.gs` (actions `secours`, `secoursActiver`, `secoursDesactiver`, `secoursSignaler` ; riders refusés en secours, toute écriture refusée pendant le retour), app (bandeau, bloc admin dans Moi, détection quota/panne via `Donnees.surErreur`). Testé par l'admin sur la copie. Reste : l'exercice de panne réelle (lot 6), masquer inventaire et todo en secours (lot 2).
 
-Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`, `loges.js` et `app.js`.
+Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`, `loges.js` et `app.js`. **Toujours reporté** : le lot 2 n'y a pas touché (il ajoute des pages, il ne migre pas dispatch ni loges).
+
+## Lot 2 — préparation sur ordinateur (23/12/2026, à tester sur la copie du classeur)
+
+- [x] [LOT2] `bureau.js` : onglets **Accueil**, **Artistes** (liste, recherche, jour, création, fiche), **Inventaire**, **Todo**, **Comptes** (rôles : voir `ONGLETS` dans `app.js`). Les écoutes Firestore ne démarrent qu'à l'ouverture de la page.
+- [x] [LOT2] **Création / modification d'artiste** : `artisteEnregistrer` (`Api_Bureau.gs`) copie l'onglet modèle (`_TEMPLATE ARTISTE`, sinon la première fiche), remplit les cellules, écrit `artistes` et `contacts` dans Firestore. Champ `pays` (drapeau) : **dans Firestore seulement** (pas de cellule dans la fiche, structure inchangée). ⚠️ `importFirestoreExecuter` remplace le document entier : un réimport efface `pays`. À traiter avant de réimporter (lot 3 ou ajout d'une cellule).
+- [x] [LOT2] **Page rider** : ajout avec recherche dans l'inventaire, quantités rapides (+/−, puces), fusion si le produit existe déjà, copie d'un autre artiste sans effacer, limite 51 lignes (alerte dès 45). Écriture dans `riders/{id}` (`champsMaj` par champ), puis `riderSynchroniser` pour la fiche ; le passage de 5 min rattrape. Création de run depuis la page (`ajouterRun`).
+- [x] [LOT2] **Inventaire** : ajout, renommage (`inventaireRenommer` : catalogue + tous les riders), archivage, liste de courses, import des listes déroulantes (`inventaireImporter`, à lancer une fois), recherche des produits « hors inventaire » (lecture de tous les riders, à la demande).
+- [x] [LOT2] **Todo** commune (collection `todos`). **Comptes** : `comptesListe` / `compteEnregistrer` / `compteNouveauCode` (onglet `_Comptes App`, code affiché une fois, lien WhatsApp prérempli).
+- [x] [LOT2] **Heures en 24 h** : `heureCourte` en `h23`, champs d'heure du dispatch en texte `HH:MM` (`data-h24`, formatage automatique) au lieu de `type="time"` (qui affiche AM/PM selon le téléphone).
+- [x] [LOT2] **Mode secours** : inventaire et todo indisponibles, artistes et riders en lecture seule (API), comptes inchangés.
+- [ ] [LOT2] **À tester** : création d'artiste sur la copie (modèle, listes déroulantes, récaps), renommage d'un produit présent dans plusieurs riders, deux personnes qui modifient le même rider en même temps (écriture du tableau entier : la dernière gagne), quota de lectures de l'inventaire complet (mesurer dans Moi).
+- [ ] [LOT2] Reste hors lot : « Accueil par rôle » détaillé (indicateurs de remplissage des riders), envoi du code par WhatsApp en un clic sans saisir le numéro (le numéro vient de `contacts` pour les artistes seulement).
 
 ## Lot 3 — exports (à compléter avant le gel)
 

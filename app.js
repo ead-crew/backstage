@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.23-q";
+const VERSION = "2026.12.23-r";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -14,7 +14,13 @@ const A = {
 };
 const $ = s => document.querySelector(s);
 
+const BUREAU_PREPA = ["president", "creation-rider", "admin"];
 const ONGLETS = [
+  { cle: "accueil", roles: BUREAU_PREPA, icone: "🏠", nom: "Accueil" },
+  { cle: "artistes", roles: BUREAU_PREPA, icone: "🎤", nom: "Artistes" },
+  { cle: "inventaire", roles: ["creation-rider", "admin"], icone: "📦", nom: "Inventaire" },
+  { cle: "todo", roles: ["creation-rider", "admin"], icone: "📝", nom: "Todo" },
+  { cle: "comptes", roles: ["admin"], icone: "🔑", nom: "Comptes" },
   { cle: "runs", roles: ["runner"], icone: "🚐", nom: "Mes runs" },
   { cle: "dispatch", roles: ["dispatch-run", "admin"], icone: "🗂️", nom: "Dispatch" },
   { cle: "loges", roles: ["loges", "cuisine", "president", "creation-rider", "dispatch-run", "admin"], icone: "🎪", nom: "Loges" },
@@ -49,7 +55,14 @@ function etat(texte, ko) {
   const e = $("#etat");
   if (e) { e.textContent = texte; e.className = "etat" + (ko ? " ko" : ""); }
 }
-function heureCourte(d) { return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
+// Heures toujours en 24 h (jamais AM/PM), quelle que soit la langue du téléphone.
+function heureCourte(d) { return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); }
+// Saisie d'heure « HH:MM » : « 1930 » devient « 19:30 ». Les champs concernés portent l'attribut data-h24.
+function formaterHeure24(champ) {
+  const chiffres = champ.value.replace(/\D/g, "").slice(0, 4);
+  champ.value = chiffres.length > 2 ? chiffres.slice(0, 2) + ":" + chiffres.slice(2) : chiffres;
+}
+document.addEventListener("input", e => { if (e.target.matches && e.target.matches("[data-h24]")) formaterHeure24(e.target); });
 function parDebut(a, b) { return (a.debutMs || 9e15) - (b.debutMs || 9e15) || String(a.pu).localeCompare(String(b.pu)); }
 function estIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent); }
 function estInstallee() { return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
@@ -372,6 +385,7 @@ function seDeconnecter(expiree) {
   fermerConduite();
   if (window.Dispatch) Dispatch.fermer();
   if (window.Carte) Carte.fermer();
+  if (window.Bureau) Bureau.fermer();
   afficherConnexion(expiree ? "Session expirée, reconnecte-toi." : "");
 }
 
@@ -412,7 +426,9 @@ function rendre() {
   if (A.onglet !== "dispatch" && window.Dispatch) Dispatch.fermer();
   if (A.onglet !== "loges" && window.Loges) Loges.fermer();
   if (A.onglet !== "carte" && window.Carte) Carte.fermer();
-  if (A.onglet === "runs") rendreRunner();
+  if (window.Bureau && !Bureau.pages.includes(A.onglet)) Bureau.fermer();
+  if (window.Bureau && Bureau.pages.includes(A.onglet)) Bureau.rendre($("#vue"), A.onglet);
+  else if (A.onglet === "runs") rendreRunner();
   else if (A.onglet === "loges") Loges.rendre($("#vue"), A.donnees);
   else if (A.onglet === "carte") Carte.rendre($("#vue"));
   else if (A.onglet === "dispatch") Dispatch.rendre($("#vue"), A.donnees, A.presence || []);
@@ -746,7 +762,7 @@ function rendreMoi() {
     ${blocSecours()}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
-    ${A.moi.roles.some(r => r === "loges" || r === "dispatch-run" || r === "admin") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
+    ${A.moi.roles.some(r => ["loges", "dispatch-run", "admin", "president", "creation-rider", "cuisine"].indexOf(r) !== -1) ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
       <div class="info">Un Google Doc et un PDF à jour sont créés dans le dossier « Exports » du Drive.</div>
       <div class="ligne"><button class="bouton gris" data-export="exportImmat">🚗 Immatriculations</button>
         <button class="bouton gris" data-export="exportRepas">🍽️ Repas par jour</button></div>
@@ -977,7 +993,14 @@ document.addEventListener("visibilitychange", () => {
   if (Date.now() - GEO.dernier > 60000) envoyerPosition();
 });
 
-window.App = { api, ecrire, toast, esc, court, jourFestival, parDebut, whatsapp };
+window.App = {
+  api, ecrire, toast, esc, court, jourFestival, parDebut, whatsapp, heureCourte, firestoreOuvert, secoursActif,
+  moi: () => A.moi,
+  donnees: () => A.donnees,
+  rafraichir,
+  aRole: (...roles) => !!(A.moi && roles.some(r => A.moi.roles.indexOf(r) !== -1)),
+  aller: cle => { A.onglet = cle; localStorage.setItem("ead_onglet", cle); dessinerOnglets(); rendre(); window.scrollTo(0, 0); }
+};
 
 if ("serviceWorker" in navigator) {
   // Nouvelle version publiée sur GitHub : le nouveau service worker prend la main, on recharge une fois pour l'utiliser.

@@ -51,6 +51,7 @@ Règle : ne pas construire d’écran ou de fonctionnalité qui dépend de runs 
 - `app.js` : bootstrap, session (jeton en `localStorage`), appels API (`api` / poll / rafraîchir), routage par onglets selon le rôle, actions communes, notifications.
 - `dispatch.js` : écran dispatch (liste des runs par jour/zone arrivées-départs, attribution runner, édition/création de run).
 - `loges.js` : écran loges (mouvements arrivées/départs, fiche artiste/rider, cuisine, contacts).
+- `bureau.js` : pages de préparation (accueil, artistes + page rider, inventaire, todo, comptes). Firestore en direct pour artistes/riders/inventaire/todos ; artistes et comptes écrits côté Apps Script (`appscript/Api_Bureau.gs`).
 - `carte.js` : carte des runners/lieux (Leaflet + OpenStreetMap, chargé à la volée).
 - `sw.js` : service worker (cache des assets, stratégie réseau d’abord, pas de cache des appels Apps Script, réception des notifications).
 - `manifest.webmanifest` / `icons/` : installation PWA.

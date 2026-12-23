@@ -1,0 +1,859 @@
+/* EAD Backstage, lot 2 : pages de préparation sur ordinateur (accueil, artistes + rider, inventaire, todo, comptes).
+ * Données en direct depuis Firestore (écoute seulement quand la page est ouverte, cache hors ligne).
+ * Les écritures de rider passent par Firestore (file d'attente hors ligne) puis Apps Script les reporte dans la fiche.
+ * Les artistes et les comptes s'écrivent côté Apps Script (fiche Google Sheets + Firestore, ou onglet _Comptes App). */
+const Bureau = (() => {
+  const esc = s => App.esc(s);
+  const PAGES = ["accueil", "artistes", "inventaire", "todo", "comptes"];
+  const CATS = ["CATERING", "DRINK", "REPAS", "MATÉRIEL", "FOURNITURE", "LOGE", "HOTEL"];
+  const LIMITE_LIGNES = 51; // lignes 17 à 67 de la fiche
+  const ROLES = { president: "Président", "creation-rider": "Création rider", admin: "Admin", "dispatch-run": "Dispatch", loges: "Loges", cuisine: "Cuisine", runner: "Runner", media: "Média" };
+  const PAYS = ["FR France", "GB Royaume-Uni", "IE Irlande", "DE Allemagne", "ES Espagne", "IT Italie", "PT Portugal", "BE Belgique", "NL Pays-Bas", "CH Suisse",
+    "AT Autriche", "SE Suède", "NO Norvège", "DK Danemark", "FI Finlande", "PL Pologne", "CZ Tchéquie", "GR Grèce", "US États-Unis", "CA Canada", "BR Brésil",
+    "JM Jamaïque", "AU Australie", "JP Japon", "IL Israël", "MA Maroc", "DZ Algérie", "SN Sénégal", "ZA Afrique du Sud"];
+  const G = () => ({ vivant: true, arrets: [] });
+
+  const S = {
+    page: "", secours: false, groupe: null, artistes: null, todos: null, inventaire: null,
+    recherche: "", jourFiltre: "", fiche: null, ficheGroupe: null, rider: null, riderCharge: false, contact: null,
+    invFiltre: "", invCat: "", invArchives: false, invCourses: false, signales: null, comptes: null, erreur: ""
+  };
+
+  // ---------- Outils ----------
+
+  const $b = s => document.querySelector("#bureau " + s);
+  const norm = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const cleProduit = (cat, nom) => cat + "|" + norm(nom);
+  const maintenant = () => new Date().toISOString();
+  const H24 = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const aRole = (...r) => App.aRole(...r);
+  const secours = () => App.secoursActif();
+
+  function drapeau(code) {
+    const c = String(code || "").toUpperCase();
+    return /^[A-Z]{2}$/.test(c) && c !== "FR" ? String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0))) : "";
+  }
+  function codePays(texte) {
+    const m = String(texte || "").trim().match(/^([A-Za-z]{2})\b/);
+    return m ? m[1].toUpperCase() : "";
+  }
+  function initiales(nom) {
+    return String(nom || "?").split(/\s+/).slice(0, 2).map(x => x.charAt(0).toUpperCase()).join("");
+  }
+  function ordreJour(j) {
+    const i = ["jeudi", "vendredi", "samedi", "dimanche", "lundi"].findIndex(x => norm(j).indexOf(x) !== -1);
+    return i === -1 ? 99 : i;
+  }
+  function arreter(g) {
+    if (!g) return;
+    g.vivant = false;
+    g.arrets.forEach(a => { try { a(); } catch (e) { /* écoute déjà arrêtée */ } });
+    g.arrets = [];
+  }
+
+  // Écoute Firestore rattachée à un groupe : arrêtée avec lui, même si la base s'ouvre après la fermeture de la page.
+  async function ecoute(g, requete, cb) {
+    try {
+      const db = await App.firestoreOuvert();
+      if (!db) { signaler("Base Firestore non connectée."); return; }
+      if (!g.vivant) return;
+      const arret = Donnees.ecouter(requete(db), snap => { if (g.vivant) cb(snap.documents); }, err => signaler(err.message));
+      if (g.vivant) g.arrets.push(arret); else arret();
+    } catch (err) {
+      signaler(err.message);
+    }
+  }
+
+  function signaler(texte) {
+    S.erreur = texte;
+    const e = $b("#b-erreur");
+    if (e) { e.textContent = texte ? "⚠️ " + texte : ""; e.hidden = !texte; }
+  }
+
+  // Appel Apps Script avec message d'erreur affiché ; renvoie la réponse (ok false en cas d'échec).
+  async function appel(action, params, messageOk) {
+    try {
+      const res = await App.api(action, params);
+      if (!res.ok) App.toast(res.message || "Échec", true);
+      else if (messageOk) App.toast(messageOk);
+      return res;
+    } catch (err) {
+      App.toast(err.message, true);
+      return { ok: false, message: err.message };
+    }
+  }
+
+  function ouvrirModal(html) {
+    const m = $b("#b-modal");
+    if (!m) return;
+    m.innerHTML = `<div class="b-fond"><div class="b-form">${html}</div></div>`;
+    const premier = m.querySelector("input:not([type=hidden]):not([type=checkbox]),select,textarea");
+    if (premier) premier.focus();
+  }
+  function fermerModal() {
+    const m = $b("#b-modal");
+    if (m) m.innerHTML = "";
+  }
+
+  // ---------- Entrée / sortie ----------
+
+  function rendre(vue, page) {
+    const cle = page + "|" + secours();
+    const racine = document.getElementById("bureau");
+    if (S.page === page && S.cle === cle && racine && vue.contains(racine)) return; // pages vivantes : pas de redessin à chaque synchro
+    fermer();
+    S.page = page;
+    S.cle = cle;
+    S.secours = secours();
+    S.groupe = G();
+    vue.innerHTML = `<div id="bureau" class="bureau"><div id="b-erreur" class="b-erreur" hidden></div><div id="b-corps"></div><div id="b-modal"></div></div>`;
+    $b("#b-corps").onclick = clic;
+    $b("#b-modal").onclick = clic;
+    $b("#bureau").addEventListener("input", saisie);
+    $b("#bureau").addEventListener("change", saisie);
+    $b("#bureau").addEventListener("submit", e => { e.preventDefault(); soumettre(e.target); });
+    demarrer();
+  }
+
+  function fermer() {
+    arreter(S.groupe);
+    arreter(S.ficheGroupe);
+    S.groupe = S.ficheGroupe = null;
+    S.page = S.cle = "";
+    S.fiche = null;
+    S.rider = S.contact = S.signales = S.comptes = null;
+    S.artistes = S.todos = S.inventaire = null;
+    S.erreur = "";
+  }
+
+  function demarrer() {
+    const g = S.groupe;
+    if (S.page === "comptes") { chargerComptes(); return; }
+    if (S.secours && (S.page === "inventaire" || S.page === "todo")) { dessiner(); return; }
+    if (S.secours) { artistesDepuisApi(); dessiner(); return; }
+    if (S.page === "accueil" || S.page === "artistes") ecoute(g, db => db.collection("artistes"), docs => { S.artistes = docs; majListe(); });
+    if (S.page === "accueil" && aRole("creation-rider", "admin")) ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
+    if (S.page === "inventaire") ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majListe(); });
+    if (S.page === "todo") ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
+    dessiner();
+  }
+
+  // Mode secours : la liste des artistes vient de l'API (lecture seule).
+  function artistesDepuisApi() {
+    const d = App.donnees();
+    S.artistes = ((d && d.artistes) || []).map(a => ({ id: a.idArtiste || a.sheet, nom: a.nom, sheet: a.sheet, stage: a.stage, jourShow: a.jourShow, show: a.show, loge: a.loge, rider: a.rider }));
+  }
+
+  function dessiner() {
+    const corps = $b("#b-corps");
+    if (!corps) return;
+    signaler(S.erreur);
+    if (S.page === "accueil") corps.innerHTML = htmlAccueil();
+    else if (S.page === "artistes") corps.innerHTML = S.fiche ? htmlFiche() : htmlArtistes();
+    else if (S.page === "inventaire") corps.innerHTML = htmlInventaire();
+    else if (S.page === "todo") corps.innerHTML = htmlTodo();
+    else if (S.page === "comptes") corps.innerHTML = htmlComptes();
+    if (S.page === "artistes" && S.fiche) majRider();
+  }
+
+  // Mise à jour d'une écoute : redessine seulement la zone qui change (les formulaires gardent leur saisie).
+  function majListe() {
+    if (S.page === "accueil") dessiner();
+    else if (S.page === "artistes") { if (S.fiche) return; const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes(); else dessiner(); }
+    else if (S.page === "inventaire") { const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } else dessiner(); }
+    else if (S.page === "todo") { const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeTodo(); else dessiner(); }
+  }
+
+  function indispoSecours() {
+    return `<div class="vide">🆘 Mode secours : cette page est indisponible (elle utilise Firestore).<br>Elle revient dès le retour à la normale.</div>`;
+  }
+
+  // ---------- Accueil ----------
+
+  function htmlAccueil() {
+    const moi = App.moi();
+    const tuile = (page, icone, titre, detail) => `<button class="b-tuile" data-b-aller="${page}"><b>${icone}</b><span>${esc(titre)}</span>${detail ? `<small>${esc(detail)}</small>` : ""}</button>`;
+    const artistes = S.artistes || [];
+    const ouverts = (S.todos || []).filter(t => !t.fait);
+    let t = tuile("artistes", "🎤", "Artistes et riders", S.artistes ? artistes.length + " artiste(s)" : "…");
+    if (aRole("creation-rider", "admin")) t += tuile("inventaire", "📦", "Inventaire", "catalogue des produits") + tuile("todo", "📝", "Todo", S.todos ? ouverts.length + " à faire" : "…");
+    if (aRole("admin")) t += tuile("comptes", "🔑", "Comptes", "rôles et codes");
+    if (aRole("admin", "dispatch-run")) t += tuile("dispatch", "🗂️", "Dispatch", "runs du jour");
+    t += tuile("loges", "🎪", "Loges", "préparation et arrivées") + tuile("moi", "📄", "Exports et réglages", "repas, immatriculations");
+    const parJour = {};
+    artistes.forEach(a => { const j = a.jourShow || "sans jour"; parJour[j] = (parJour[j] || 0) + 1; });
+    const jours = Object.keys(parJour).sort((a, b) => ordreJour(a) - ordreJour(b));
+    return `<h2 class="b-titre">Bonjour ${esc(String(moi.nom).split(" ")[0])} 👋</h2>
+      ${S.secours ? `<div class="b-info">🆘 Mode secours : lecture seule, les compteurs viennent de l'API.</div>` : ""}
+      <div class="b-tuiles">${t}</div>
+      ${jours.length ? `<div class="titre-section">Artistes par jour</div><div class="b-puces">${jours.map(j => `<button data-b-aller="artistes" data-b-jour="${esc(j)}">${esc(j)} <b>${parJour[j]}</b></button>`).join("")}</div>` : ""}
+      ${aRole("creation-rider", "admin") && ouverts.length ? `<div class="titre-section">À faire</div><div class="bloc">${ouverts.slice(0, 5).map(x => `<div class="b-todo-ligne">☐ ${esc(x.texte)}</div>`).join("")}
+        ${ouverts.length > 5 ? `<button class="bouton gris" data-b-aller="todo">Voir les ${ouverts.length} tâches</button>` : ""}</div>` : ""}`;
+  }
+
+  // ---------- Artistes ----------
+
+  function htmlArtistes() {
+    const peutCreer = aRole("president", "creation-rider", "admin") && !S.secours;
+    const jours = [...new Set((S.artistes || []).map(a => a.jourShow || "").filter(Boolean))].sort((a, b) => ordreJour(a) - ordreJour(b));
+    return `<div class="b-barre"><input id="b-recherche" type="search" placeholder="Rechercher un artiste…" value="${esc(S.recherche)}">
+      ${peutCreer ? `<button class="bouton" data-b-nouvel-artiste>➕ Nouvel artiste</button>` : ""}</div>
+      <div class="b-puces"><button class="${S.jourFiltre ? "" : "actif"}" data-b-jour="">Tous</button>${jours.map(j => `<button class="${S.jourFiltre === j ? "actif" : ""}" data-b-jour="${esc(j)}">${esc(j)}</button>`).join("")}</div>
+      <div id="b-liste" class="b-liste">${htmlListeArtistes()}</div>`;
+  }
+
+  function artistesFiltres() {
+    const r = norm(S.recherche);
+    return (S.artistes || []).filter(a => (!S.jourFiltre || a.jourShow === S.jourFiltre) && (!r || norm(a.nom).indexOf(r) !== -1 || norm(a.stage).indexOf(r) !== -1))
+      .sort((a, b) => ordreJour(a.jourShow) - ordreJour(b.jourShow) || String(a.nom).localeCompare(String(b.nom)));
+  }
+
+  function htmlListeArtistes() {
+    if (!S.artistes) return `<div class="vide">Chargement…</div>`;
+    const liste = artistesFiltres();
+    if (!liste.length) return `<div class="vide">Aucun artiste.</div>`;
+    return liste.map(a => `<button class="b-artiste" data-b-ouvrir="${esc(a.id)}"><span class="l-avatar petit">${esc(initiales(a.nom))}</span>
+      <span class="b-a-texte"><b>${esc(a.nom)} ${drapeau(a.pays)}</b><small>${esc([a.jourShow, a.stage, a.show].filter(Boolean).join(" · "))}</small></span></button>`).join("");
+  }
+
+  // ----- Fiche artiste : infos, rider, runs -----
+
+  function artisteOuvert() {
+    return (S.artistes || []).find(a => a.id === S.fiche) || null;
+  }
+
+  function ouvrirFiche(id) {
+    S.fiche = id;
+    S.rider = null;
+    S.riderCharge = false;
+    S.contact = null;
+    arreter(S.ficheGroupe);
+    const g = S.ficheGroupe = G();
+    if (!S.secours) {
+      ecoute(g, db => db.collection("riders").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.rider = docs[0] || null; S.riderCharge = true; majRider(); });
+      if (aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("contacts").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.contact = docs[0] || {}; remplirContact(); });
+      if (!S.inventaire) ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majRider(); });
+    }
+    dessiner();
+    window.scrollTo(0, 0);
+  }
+
+  function fermerFiche() {
+    arreter(S.ficheGroupe);
+    S.ficheGroupe = null;
+    S.fiche = null;
+    dessiner();
+  }
+
+  function champ(nom, libelle, valeur, options) {
+    const o = options || {};
+    const attr = o.h24 ? ` data-h24 inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"` : "";
+    // Valeur ancienne hors liste (« Vendredi ») : gardée comme option, sinon l'enregistrement l'effacerait.
+    if (o.select && valeur && !o.select.some(x => x[0] === valeur)) o.select = o.select.concat([[valeur, valeur]]);
+    if (o.select) return `<label>${esc(libelle)}<select name="${nom}" data-orig="${esc(valeur)}">${o.select.map(x => `<option value="${esc(x[0])}" ${x[0] === valeur ? "selected" : ""}>${esc(x[1])}</option>`).join("")}</select></label>`;
+    if (o.zone) return `<label class="large">${esc(libelle)}<textarea name="${nom}" rows="2" data-orig="${esc(valeur)}">${esc(valeur)}</textarea></label>`;
+    return `<label>${esc(libelle)}<input name="${nom}" value="${esc(valeur)}" data-orig="${esc(valeur)}"${attr}${o.liste ? ` list="${o.liste}"` : ""}></label>`;
+  }
+
+  function htmlFormArtiste(a, nouveau) {
+    const dec = t => { const p = String(t || "").split(/\s*-\s*/); return [p[0] || "", p[1] || ""]; };
+    const [sd, sf] = dec(a.show);
+    const [cd, cf] = dec(a.soundcheck);
+    const d = App.donnees();
+    const jours = [["", "—"]].concat(((d && d.jours) || []).map(j => [j.cle, j.cle]));
+    const stages = [...new Set((S.artistes || []).map(x => x.stage).filter(Boolean))];
+    return `<form id="b-form-artiste" data-b-artiste="${nouveau ? "" : esc(a.id)}">
+      <div class="b-grille">
+        ${champ("nom", "Nom", a.nom || "")}
+        ${champ("pays", "Pays (pour le drapeau)", a.pays ? (PAYS.find(p => p.indexOf(a.pays) === 0) || a.pays) : "", { liste: "b-pays" })}
+        ${champ("langue", "Langue", a.langue || "")}
+        ${champ("jourShow", "Jour du show", a.jourShow || "", { select: jours })}
+        ${champ("stage", "Scène", a.stage || "", { liste: "b-scenes" })}
+        ${champ("loge", "Loge", a.loge || "")}
+        ${champ("showDebut", "Show : début", sd, { h24: true })}
+        ${champ("showFin", "Show : fin", sf, { h24: true })}
+        ${champ("soundDebut", "Soundcheck : début", cd, { h24: true })}
+        ${champ("soundFin", "Soundcheck : fin", cf, { h24: true })}
+        ${champ("getIn", "Get-in", a.getIn || "", { h24: true })}
+        ${champ("installation", "Installation", a.installation || "", { h24: true })}
+        ${champ("backstage", "Backstage", a.backstage || "", { h24: true })}
+        ${champ("hotel", "Hôtel", a.hotel || "")}
+        ${champ("vehicule", "Véhicule", a.vehicule || "")}
+        ${aRole("president", "creation-rider", "admin") ? `<span id="b-contacts" class="b-contacts">${champ("tel", "Téléphone (WhatsApp)", "")}${champ("infosContact", "Autres contacts / emails", "")}</span>` : ""}
+        ${champ("comRuns", "Commentaires runs", a.comRuns || "", { zone: true })}
+        ${champ("comLoges", "Commentaires loges / cuisine", a.comLoges || "", { zone: true })}
+        ${champ("autres", "Autres commentaires (allergies : à écrire aussi dans le rider)", a.autres || "", { zone: true })}
+      </div>
+      <datalist id="b-pays">${PAYS.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+      <datalist id="b-scenes">${stages.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
+      <div class="ligne"><button class="bouton" type="submit">${nouveau ? "Créer l'artiste et sa fiche" : "Enregistrer les infos"}</button>
+        ${nouveau ? `<button class="bouton gris" type="button" data-b-retour>Annuler</button>` : ""}</div>
+      <div class="b-info">${nouveau ? "La fiche Google Sheets est créée à partir de l'onglet modèle." : "Enregistré dans la fiche Google Sheets et dans l'app."}</div>
+    </form>`;
+  }
+
+  // Les téléphones arrivent d'une collection séparée : on remplit les champs sans écraser une saisie en cours.
+  function remplirContact() {
+    const c = S.contact || {};
+    [["tel", c.tel], ["infosContact", c.infosContact]].forEach(([n, v]) => {
+      const el = document.querySelector(`#b-form-artiste [name="${n}"]`);
+      if (el && el !== document.activeElement && el.value === el.dataset.orig) { el.value = v || ""; el.dataset.orig = v || ""; }
+    });
+  }
+
+  function htmlFiche() {
+    if (S.fiche === "nouveau") {
+      return `<div class="l-tete"><button class="l-retour" data-b-retour>‹</button><div><h2>Nouvel artiste</h2></div></div><div class="bloc">${htmlFormArtiste({}, true)}</div>`;
+    }
+    const a = artisteOuvert() || { id: S.fiche, nom: S.fiche };
+    const lecture = S.secours || !aRole("president", "creation-rider", "admin");
+    return `<div class="l-tete"><button class="l-retour" data-b-retour>‹</button><span class="l-avatar grand">${esc(initiales(a.nom))}</span>
+        <div><h2>${esc(a.nom)} ${drapeau(a.pays)}</h2><div class="info">${esc([a.jourShow, a.stage, a.show].filter(Boolean).join(" · "))}</div></div></div>
+      <details class="bloc b-details"><summary>ℹ️ Infos de l'artiste${lecture ? " (lecture seule)" : ""}</summary>${lecture ? htmlInfosLecture(a) : htmlFormArtiste(a, false)}</details>
+      <div class="bloc"><div class="b-bloc-titre"><b>🍽️ Rider</b><span id="b-rider-compte" class="b-info"></span></div><div id="b-rider"></div></div>
+      ${S.secours ? "" : `<div class="bloc"><div class="b-bloc-titre"><b>🚐 Runs</b>${aRole("dispatch-run", "creation-rider", "admin") ? `<button class="bouton" data-b-run>➕ Run</button>` : ""}</div><div id="b-runs">${htmlRuns(a)}</div></div>`}`;
+  }
+
+  function htmlInfosLecture(a) {
+    const ligne = (l, v) => v ? `<div class="l-kv"><span>${l}</span><b>${esc(v)}</b></div>` : "";
+    return ligne("Show", a.show) + ligne("Soundcheck", a.soundcheck) + ligne("Get-in", a.getIn) + ligne("Hôtel", a.hotel) + ligne("Loge", a.loge) +
+      ligne("Commentaires loges", a.comLoges) + ligne("Commentaires runs", a.comRuns) + ligne("Autres", a.comAutres);
+  }
+
+  // ----- Rider -----
+
+  function produitsRider() {
+    if (S.secours) return ((artisteOuvert() || {}).rider || []).map((p, i) => ({ id: "s" + i, cat: p.cat, produit: p.produit, qte: p.qte, com: p.com, fait: p.fait }));
+    return ((S.rider && S.rider.produits) || []).slice();
+  }
+
+  function indexInventaire() {
+    if (!S.inventaire) return null;
+    const idx = {};
+    S.inventaire.forEach(p => { if (!p.archive) idx[cleProduit(p.cat, p.nom)] = true; });
+    return idx;
+  }
+
+  function majRider() {
+    const z = document.getElementById("b-rider");
+    if (!z) return;
+    const lecture = S.secours;
+    const produits = produitsRider();
+    const idx = indexInventaire();
+    const n = produits.length;
+    const compte = document.getElementById("b-rider-compte");
+    if (compte) compte.textContent = n + " / " + LIMITE_LIGNES + " lignes";
+    const focus = document.activeElement && document.activeElement.id;
+    const filtre = z.dataset.cat || "";
+    const liste = produits.filter(p => !filtre || p.cat === filtre);
+    const lignes = CATS.filter(c => liste.some(p => p.cat === c)).map(c =>
+      `<div class="b-cat-titre">${esc(c)}</div>` + liste.filter(p => p.cat === c).map(p => htmlProduit(p, idx, lecture)).join(""));
+    const autres = liste.filter(p => CATS.indexOf(p.cat) === -1);
+    const corps = (lignes.join("") + autres.map(p => htmlProduit(p, idx, lecture)).join("")) ||
+      `<div class="vide">${S.riderCharge || lecture ? "Rien de demandé pour l'instant." : "Chargement…"}</div>`;
+    const entete = `<div class="b-puces"><button class="${filtre ? "" : "actif"}" data-b-cat="">Tout</button>${CATS.map(c => `<button class="${filtre === c ? "actif" : ""}" data-b-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>`;
+    if (!z.dataset.pret) {
+      z.dataset.pret = "1";
+      z.innerHTML = `${lecture ? `<div class="b-info">Mode secours : riders en lecture seule.</div>` : htmlAjout()}<div id="b-r-filtres"></div><div id="b-r-lignes"></div>${lecture ? "" : htmlCopie()}`;
+      majDatalist();
+    }
+    document.getElementById("b-r-filtres").innerHTML = entete;
+    document.getElementById("b-r-lignes").innerHTML = corps;
+    if (focus) { const f = document.getElementById(focus); if (f && f !== document.activeElement) f.focus(); }
+    majDatalist();
+  }
+
+  function htmlProduit(p, idx, lecture) {
+    const hors = idx && !idx[cleProduit(p.cat, p.produit)];
+    return `<div class="b-prod ${p.fait ? "fait" : ""}"><span class="b-coche">${p.fait ? "✓" : ""}</span>
+      <div class="b-nom"><b>${esc(p.produit)}</b>${hors ? ` <em class="b-hors" title="Produit absent de l'inventaire : signalé à creation-rider / admin">hors inventaire</em>` : ""}${p.com ? `<small>${esc(p.com)}</small>` : ""}</div>
+      ${lecture ? `<span class="b-qte-fixe">${p.qte !== "" && p.qte != null ? "×" + esc(p.qte) : ""}</span>` : `<div class="b-qte"><button data-b-qte="-1" data-b-id="${esc(p.id)}" aria-label="Moins">−</button><span>${p.qte !== "" && p.qte != null ? esc(p.qte) : "–"}</span><button data-b-qte="1" data-b-id="${esc(p.id)}" aria-label="Plus">+</button></div>
+      <button class="b-icone" data-b-editer="${esc(p.id)}" aria-label="Modifier">✏️</button><button class="b-icone" data-b-suppr="${esc(p.id)}" aria-label="Supprimer">🗑️</button>`}</div>`;
+  }
+
+  function htmlAjout() {
+    return `<form class="b-ajout" id="b-form-ajout">
+      <select name="cat">${CATS.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+      <input name="produit" list="b-produits" placeholder="Produit (recherche dans l'inventaire)" autocomplete="off" required>
+      <input name="qte" type="number" step="any" min="0" inputmode="decimal" placeholder="Qté">
+      <input name="com" placeholder="Commentaire (allergies, marque…)">
+      <button class="bouton" type="submit">Ajouter</button>
+      <div class="b-rapides">${[1, 2, 3, 5, 10, 20].map(n => `<button type="button" data-b-rapide="${n}">${n}</button>`).join("")}</div>
+      <datalist id="b-produits"></datalist><div class="b-info" id="b-ajout-info"></div></form>`;
+  }
+
+  function htmlCopie() {
+    const autres = (S.artistes || []).filter(a => a.id !== S.fiche).sort((a, b) => String(a.nom).localeCompare(String(b.nom)));
+    return `<details class="b-copie"><summary>📋 Copier le rider d'un autre artiste</summary>
+      <div class="ligne"><select id="b-copie-source">${autres.map(a => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select>
+      <button class="bouton gris" data-b-copier>Ajouter ses produits</button></div>
+      <div class="b-info">Ajoute les produits qui manquent, sans effacer ni modifier l'existant.</div></details>`;
+  }
+
+  // Liste de suggestions : produits de l'inventaire dans la catégorie choisie (ou dans le formulaire de modification).
+  function majDatalist(cat) {
+    const dl = document.getElementById("b-produits");
+    if (!dl) return;
+    const f = document.getElementById("b-form-ajout");
+    const c = cat || (f && f.cat.value);
+    dl.innerHTML = (S.inventaire || []).filter(p => !p.archive && (!c || p.cat === c)).sort((a, b) => a.nom.localeCompare(b.nom)).map(p => `<option value="${esc(p.nom)}">`).join("");
+  }
+
+  function prochainId(produits) {
+    const prefixe = S.fiche + "-P";
+    let max = 0;
+    produits.forEach(p => { if (String(p.id).indexOf(prefixe) === 0) max = Math.max(max, parseInt(String(p.id).slice(prefixe.length), 10) || 0); });
+    return prefixe + String(max + 1).padStart(3, "0");
+  }
+
+  function ecrireRider(produits, messageOk) {
+    const a = artisteOuvert();
+    const id = S.fiche;
+    const sheet = (a && a.sheet) || (S.rider && S.rider.sheet) || "";
+    // Données locales mises à jour tout de suite (cache Firestore) ; hors ligne, l'envoi attend le réseau.
+    const p = Donnees.ecrire("riders/" + id, { idArtiste: id, sheet, produits, aSynchroniserSheet: true });
+    p.then(() => { appel("riderSynchroniser", { idArtiste: id }); }, err => App.toast("Rider non enregistré : " + err.message, true));
+    if (messageOk) App.toast(messageOk + (navigator.onLine ? "" : " (envoi au retour du réseau)"));
+  }
+
+  function nouvelleLigne(produits, v) {
+    const t = maintenant();
+    return { id: prochainId(produits), cat: v.cat, produit: v.produit, qte: v.qte, com: v.com || "", fait: false,
+      champsMaj: { cat: t, produit: t, qte: t, com: t, fait: t } };
+  }
+
+  function ajouterProduit(f) {
+    const produits = produitsRider();
+    const v = { cat: f.cat.value, produit: f.produit.value.replace(/\s+/g, " ").trim(), qte: f.qte.value === "" ? "" : Number(f.qte.value), com: f.com.value.trim() };
+    if (!v.produit) return;
+    if (v.qte !== "" && !(v.qte >= 0)) { App.toast("Quantité invalide.", true); return; }
+    const existant = produits.find(p => cleProduit(p.cat, p.produit) === cleProduit(v.cat, v.produit));
+    if (existant) {
+      const t = maintenant();
+      existant.qte = (Number(existant.qte) || 0) + (v.qte === "" ? 1 : v.qte);
+      existant.champsMaj = Object.assign({}, existant.champsMaj, { qte: t });
+      if (v.com && existant.com !== v.com) { existant.com = existant.com ? existant.com + " · " + v.com : v.com; existant.champsMaj.com = t; }
+      ecrireRider(produits, "Déjà dans le rider : quantité augmentée");
+    } else {
+      if (produits.length >= LIMITE_LIGNES) { App.toast("La fiche est pleine (" + LIMITE_LIGNES + " lignes) : regroupe des produits avant d'en ajouter.", true); return; }
+      produits.push(nouvelleLigne(produits, v));
+      const idx = indexInventaire();
+      const hors = idx && !idx[cleProduit(v.cat, v.produit)];
+      ecrireRider(produits, hors ? "Ajouté, mais hors inventaire : signalé" : "Ajouté ✓");    }
+    f.produit.value = ""; f.qte.value = ""; f.com.value = "";
+    f.produit.focus();
+  }
+
+  function changerQte(id, delta) {
+    const produits = produitsRider();
+    const p = produits.find(x => x.id === id);
+    if (!p) return;
+    p.qte = Math.max(0, (Number(p.qte) || 0) + delta);
+    p.champsMaj = Object.assign({}, p.champsMaj, { qte: maintenant() });
+    ecrireRider(produits);
+  }
+
+  function modalProduit(id) {
+    const p = produitsRider().find(x => x.id === id);
+    if (!p) return;
+    ouvrirModal(`<form id="b-form-produit" data-b-id="${esc(id)}"><h3>Modifier le produit</h3>
+      <label>Catégorie<select name="cat">${CATS.map(c => `<option ${c === p.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      <label>Produit<input name="produit" list="b-produits" value="${esc(p.produit)}" required></label>
+      <label>Quantité<input name="qte" type="number" step="any" min="0" value="${p.qte === "" || p.qte == null ? "" : esc(p.qte)}"></label>
+      <label>Commentaire<input name="com" value="${esc(p.com)}"></label>
+      <div class="ligne"><button class="bouton" type="submit">Enregistrer</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div></form>`);
+  }
+
+  function enregistrerProduit(f) {
+    const produits = produitsRider();
+    const p = produits.find(x => x.id === f.dataset.bId);
+    if (!p) return;
+    const v = { cat: f.cat.value, produit: f.produit.value.replace(/\s+/g, " ").trim(), qte: f.qte.value === "" ? "" : Number(f.qte.value), com: f.com.value.trim() };
+    if (!v.produit) return;
+    const t = maintenant();
+    p.champsMaj = Object.assign({}, p.champsMaj);
+    Object.keys(v).forEach(k => { if (String(p[k] == null ? "" : p[k]) !== String(v[k])) { p[k] = v[k]; p.champsMaj[k] = t; } });
+    ecrireRider(produits, "Modifié ✓");
+    fermerModal();
+  }
+
+  function supprimerProduit(id) {
+    const produits = produitsRider();
+    const p = produits.find(x => x.id === id);
+    if (!p || !confirm("Supprimer « " + p.produit + " » du rider ? (une copie est gardée dans les archives)")) return;
+    ecrireRider(produits.filter(x => x.id !== id), "Supprimé");
+  }
+
+  async function copierRider() {
+    const source = document.getElementById("b-copie-source").value;
+    if (!source) return;
+    const db = await App.firestoreOuvert().catch(() => null);
+    if (!db) { App.toast("Firestore non connecté.", true); return; }
+    let doc;
+    try { doc = await db.collection("riders").doc(source).get(); } catch (err) { App.toast("Lecture impossible : " + err.message, true); return; }
+    const autres = (doc.exists && doc.data().produits) || [];
+    const produits = produitsRider();
+    const connus = {};
+    produits.forEach(p => (connus[cleProduit(p.cat, p.produit)] = true));
+    let ajoutes = 0, trop = 0;
+    autres.forEach(x => {
+      if (connus[cleProduit(x.cat, x.produit)]) return;
+      if (produits.length >= LIMITE_LIGNES) { trop++; return; }
+      produits.push(nouvelleLigne(produits, { cat: x.cat, produit: x.produit, qte: x.qte === undefined ? "" : x.qte, com: x.com || "" }));
+      connus[cleProduit(x.cat, x.produit)] = true;
+      ajoutes++;
+    });
+    if (!ajoutes) { App.toast(trop ? "La fiche est pleine : rien n'a été copié." : "Rien à ajouter : tous les produits sont déjà là."); return; }
+    ecrireRider(produits, ajoutes + " produit(s) copié(s)" + (trop ? ", " + trop + " refusé(s) (fiche pleine)" : ""));
+  }
+
+  // ----- Runs de l'artiste (création sans quitter la page) -----
+
+  function htmlRuns(a) {
+    const d = App.donnees();
+    const runs = ((d && d.runs) || []).filter(r => r.artistes.some(x => x.sheet === a.sheet)).sort(App.parDebut);
+    if (!runs.length) return `<div class="b-info">Aucun run pour cet artiste.</div>`;
+    return runs.map(r => `<div class="l-run"><b>${esc((r.jour || "").slice(0, 3))} ${esc(r.pu)}${r.do ? " → " + esc(r.do) : ""}</b>
+      <span>${esc(App.court(r.lieuPu))} → ${esc(App.court(r.lieuDo))}</span><span class="puce">${esc(r.statut || "")}${r.runner ? " · " + esc(r.runner) : ""}</span></div>`).join("");
+  }
+
+  function modalRun() {
+    const d = App.donnees();
+    if (!d) return;
+    const lieux = (v, f) => `<option value=""></option>` + d.lieux.map(l => `<option value="${esc(l)}" ${l === v ? "selected" : ""}>${esc(l)}</option>`).join("");
+    ouvrirModal(`<form id="b-form-run"><h3>Nouveau run pour ${esc((artisteOuvert() || {}).nom)}</h3>
+      <div class="b-grille">
+      <label>Sens<select name="sens">${d.sens.map(s => `<option>${esc(s)}</option>`).join("")}</select></label>
+      <label>Jour du pick-up<select name="jour"><option value="">auto</option>${d.jours.map(j => `<option value="${esc(j.cle)}">${esc(j.cle)}</option>`).join("")}</select></label>
+      <label>Pick-up<input name="pu" data-h24 inputmode="numeric" maxlength="5" placeholder="HH:MM" required></label>
+      <label>Drop-off (vide = estimé)<input name="do" data-h24 inputmode="numeric" maxlength="5" placeholder="HH:MM"></label>
+      <label>Lieu pick-up<select name="lieuPu">${lieux("")}</select></label>
+      <label>Lieu drop-off<select name="lieuDo">${lieux(d.lieuFestival)}</select></label>
+      <label>Personnes<input name="pax" placeholder="2"></label>
+      <label class="large">Commentaire<input name="commentaire"></label></div>
+      <div class="ligne"><button class="bouton" type="submit">Ajouter le run</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
+      <div class="b-info">Le run est écrit dans la fiche, le runner se choisit ensuite au dispatch.</div></form>`);
+  }
+
+  async function enregistrerRun(f) {
+    const a = artisteOuvert();
+    const c = { sens: f.sens.value, jour: f.jour.value, pu: f.pu.value, do: f.do.value, lieuPu: f.lieuPu.value, lieuDo: f.lieuDo.value, pax: f.pax.value, statut: "", runner: "", commentaire: f.commentaire.value };
+    if (!H24.test(c.pu) || (c.do && !H24.test(c.do))) { App.toast("Heures au format 24 h : 14:30.", true); return; }
+    if (!c.lieuPu || !c.lieuDo) { App.toast("Choisis les deux lieux.", true); return; }
+    if (!a || !a.sheet) { App.toast("Fiche introuvable pour cet artiste.", true); return; }
+    f.querySelector("[type=submit]").disabled = true;
+    const res = await App.ecrire("ajouterRun", { sheet: a.sheet, champs: c }, "Run ajouté dans la fiche");
+    if (res.ok) { fermerModal(); const z = document.getElementById("b-runs"); if (z) z.innerHTML = htmlRuns(a); }
+    else f.querySelector("[type=submit]").disabled = false;
+  }
+
+  // ----- Enregistrement des infos artiste -----
+
+  async function enregistrerArtiste(f) {
+    const id = f.dataset.bArtiste;
+    const champs = {};
+    [...f.elements].forEach(el => {
+      if (!el.name) return;
+      let v = el.value.trim();
+      if (el.name === "pays") v = codePays(v);
+      const orig = el.name === "pays" ? codePays(el.dataset.orig) : el.dataset.orig;
+      if (!id || v !== String(orig == null ? "" : orig).trim()) champs[el.name] = v;
+    });
+    if (!id && !champs.nom) { App.toast("Indique le nom de l'artiste.", true); return; }
+    for (const k of ["showDebut", "showFin", "soundDebut", "soundFin", "getIn", "installation", "backstage"]) {
+      if (champs[k] && !H24.test(champs[k])) { App.toast("Heure au format 24 h (14:30) : " + k, true); return; }
+    }
+    if (id && !Object.keys(champs).length) { App.toast("Rien n'a changé."); return; }
+    const bouton = f.querySelector("[type=submit]");
+    bouton.disabled = true;
+    App.toast("Enregistrement dans la fiche…");
+    const res = await appel("artisteEnregistrer", { id, champs }, id ? "Infos enregistrées ✓" : "Artiste créé ✓ (fiche Google Sheets créée)");
+    bouton.disabled = false;
+    if (!res.ok) return;
+    if (!id) ouvrirFiche(res.id);
+    else [...f.elements].forEach(el => { if (el.name && champs[el.name] !== undefined) el.dataset.orig = champs[el.name]; });
+  }
+
+  // ---------- Inventaire ----------
+
+  function htmlInventaire() {
+    if (S.secours) return indispoSecours();
+    return `<div class="b-barre"><input id="b-inv-recherche" type="search" placeholder="Rechercher un produit…" value="${esc(S.invFiltre)}">
+      <select id="b-inv-cat"><option value="">Toutes catégories</option>${CATS.map(c => `<option ${S.invCat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+      <div class="b-puces"><button class="${S.invCourses ? "actif" : ""}" data-b-courses>🛒 Liste de courses</button>
+        <button class="${S.invArchives ? "actif" : ""}" data-b-archives>🗄️ Archivés</button>
+        <button data-b-signales>🔍 Produits hors inventaire</button><span id="b-inv-compte" class="b-info"></span></div>
+      <form class="b-ajout" id="b-form-inv"><select name="cat">${CATS.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+        <input name="nom" placeholder="Nouveau produit" required><label class="b-check"><input type="checkbox" name="courses"> 🛒</label><button class="bouton" type="submit">Ajouter</button></form>
+      <div id="b-signales"></div>
+      <div id="b-liste" class="b-liste">${htmlListeInventaire()}</div>
+      <div class="b-info">Catalogue seulement : pas de suivi de stock. Renommer un produit le renomme aussi dans tous les riders.</div>
+      <div class="ligne"><button class="bouton gris" data-b-importer>📥 Importer les listes du classeur</button></div>`;
+  }
+
+  function inventaireFiltre() {
+    const r = norm(S.invFiltre);
+    return (S.inventaire || []).filter(p => !!p.archive === S.invArchives && (!S.invCat || p.cat === S.invCat) && (!S.invCourses || p.courses) && (!r || norm(p.nom).indexOf(r) !== -1))
+      .sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.nom.localeCompare(b.nom));
+  }
+
+  function majCompteurInv() {
+    const e = $b("#b-inv-compte");
+    if (e) e.textContent = S.inventaire ? inventaireFiltre().length + " produit(s)" : "";
+  }
+
+  function htmlListeInventaire() {
+    if (!S.inventaire) return `<div class="vide">Chargement…</div>`;
+    const liste = inventaireFiltre();
+    if (!liste.length) return `<div class="vide">${S.inventaire.length ? "Aucun produit." : "Inventaire vide : utilise « Importer les listes du classeur »."}</div>`;
+    const MAX = 250;
+    let html = "";
+    let cat = "";
+    liste.slice(0, MAX).forEach(p => {
+      if (p.cat !== cat) { cat = p.cat; html += `<div class="b-cat-titre">${esc(cat)}</div>`; }
+      html += `<div class="b-prod"><div class="b-nom"><b>${esc(p.nom)}</b></div>
+        <button class="b-icone ${p.courses ? "on" : ""}" data-b-courses-produit="${esc(p.id)}" title="Liste de courses" aria-label="Liste de courses">🛒</button>
+        <button class="b-icone" data-b-renommer="${esc(p.id)}" title="Renommer" aria-label="Renommer">✏️</button>
+        <button class="b-icone" data-b-archiver="${esc(p.id)}" title="${p.archive ? "Restaurer" : "Archiver"}" aria-label="${p.archive ? "Restaurer" : "Archiver"}">${p.archive ? "♻️" : "🗄️"}</button></div>`;
+    });
+    if (liste.length > MAX) html += `<div class="b-info">${liste.length - MAX} produits de plus : affine la recherche.</div>`;
+    return html;
+  }
+
+  async function ajouterInventaire(f) {
+    const nom = f.nom.value.replace(/\s+/g, " ").trim();
+    const cat = f.cat.value;
+    if (!nom) return;
+    if ((S.inventaire || []).some(p => cleProduit(p.cat, p.nom) === cleProduit(cat, nom))) { App.toast("Ce produit existe déjà dans " + cat + ".", true); return; }
+    Donnees.ajouter("inventaire", { nom, cat, archive: false, courses: f.courses.checked, creeLe: maintenant() })
+      .then(() => App.toast("Produit ajouté ✓"), err => App.toast("Refusé : " + err.message, true));
+    f.nom.value = "";
+    f.nom.focus();
+  }
+
+  function renommerProduit(id) {
+    const p = (S.inventaire || []).find(x => x.id === id);
+    if (!p) return;
+    const nom = prompt("Nouveau nom du produit (renommé aussi dans tous les riders) :", p.nom);
+    if (nom === null || !nom.trim() || nom.trim() === p.nom) return;
+    App.toast("Renommage en cours…");
+    appel("inventaireRenommer", { id, nom: nom.trim() }).then(res => {
+      if (res.ok) App.toast("Renommé ✓ : " + res.riders + " rider(s) mis à jour, fiches à jour d'ici 5 min");
+    });
+  }
+
+  async function importerInventaire() {
+    if (!confirm("Importer les produits des listes déroulantes du classeur ? Les produits déjà présents ne sont pas dupliqués.")) return;
+    App.toast("Import en cours…");
+    const res = await appel("inventaireImporter", {});
+    if (res.ok) App.toast(res.ajoutes + " produit(s) ajouté(s)");
+  }
+
+  // Produits présents dans des riders mais absents de l'inventaire : lecture de tous les riders, à la demande seulement.
+  async function chercherSignales() {
+    const z = $b("#b-signales");
+    z.innerHTML = `<div class="b-info">Lecture des riders…</div>`;
+    const db = await App.firestoreOuvert().catch(() => null);
+    if (!db) { z.innerHTML = `<div class="b-info">Firestore non connecté.</div>`; return; }
+    try {
+      const snap = await db.collection("riders").get();
+      if (!snap.metadata.fromCache) Donnees.compter(snap.size);
+      const idx = indexInventaire() || {};
+      const trouves = {};
+      snap.forEach(d => (d.data().produits || []).forEach(p => {
+        const k = cleProduit(p.cat, p.produit);
+        if (idx[k]) return;
+        const t = trouves[k] = trouves[k] || { cat: p.cat, nom: p.produit, artistes: [] };
+        const a = (S.artistes || []).find(x => x.id === d.id);
+        t.artistes.push(a ? a.nom : d.id);
+      }));
+      S.signales = Object.keys(trouves).map(k => trouves[k]).sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.nom.localeCompare(b.nom));
+      afficherSignales();
+    } catch (err) {
+      z.innerHTML = `<div class="b-info">Lecture impossible : ${esc(err.message)}</div>`;
+    }
+  }
+
+  function afficherSignales() {
+    const z = $b("#b-signales");
+    if (!z) return;
+    const l = S.signales || [];
+    z.innerHTML = l.length ? `<div class="bloc b-signales"><b>Hors inventaire (${l.length})</b>
+      ${l.map((p, i) => `<div class="b-prod"><div class="b-nom"><b>${esc(p.nom)}</b><small>${esc(p.cat)} · ${esc(p.artistes.join(", "))}</small></div>
+        <button class="bouton" data-b-ajouter-signale="${i}">Ajouter à l'inventaire</button></div>`).join("")}
+      <button class="bouton gris" data-b-tout-signale>Tout ajouter</button></div>` : `<div class="b-info">✅ Aucun produit hors inventaire.</div>`;
+  }
+
+  function ajouterSignales(liste) {
+    liste.forEach(p => Donnees.ajouter("inventaire", { nom: p.nom, cat: p.cat, archive: false, courses: false, creeLe: maintenant() })
+      .catch(err => App.toast("Refusé : " + err.message, true)));
+    S.signales = (S.signales || []).filter(p => liste.indexOf(p) === -1);
+    afficherSignales();
+    App.toast(liste.length + " produit(s) ajouté(s) à l'inventaire");
+  }
+
+  // ---------- Todo ----------
+
+  function htmlTodo() {
+    if (S.secours) return indispoSecours();
+    return `<form class="b-ajout" id="b-form-todo"><input name="texte" placeholder="Nouvelle tâche…" maxlength="300" required><button class="bouton" type="submit">Ajouter</button></form>
+      <div id="b-liste" class="b-liste">${htmlListeTodo()}</div>`;
+  }
+
+  function htmlListeTodo() {
+    if (!S.todos) return `<div class="vide">Chargement…</div>`;
+    const ligne = t => `<div class="b-prod ${t.fait ? "fait" : ""}"><button class="l-coche" data-b-todo="${esc(t.id)}" aria-label="Cocher">${t.fait ? "✓" : ""}</button>
+      <div class="b-nom"><b>${esc(t.texte)}</b><small>${esc(t.par || "")}${t.fait && t.faitPar ? " · fait par " + esc(t.faitPar) : ""}</small></div>
+      <button class="b-icone" data-b-todo-suppr="${esc(t.id)}" aria-label="Supprimer">🗑️</button></div>`;
+    const ouverts = S.todos.filter(t => !t.fait).sort((a, b) => String(a.creeLe).localeCompare(String(b.creeLe)));
+    const faits = S.todos.filter(t => t.fait).sort((a, b) => String(b.faitLe).localeCompare(String(a.faitLe)));
+    return (ouverts.map(ligne).join("") || `<div class="vide">Rien à faire 🎉</div>`) +
+      (faits.length ? `<details class="finis"><summary>Terminées (${faits.length})</summary>${faits.slice(0, 40).map(ligne).join("")}</details>` : "");
+  }
+
+  function ajouterTodo(f) {
+    const texte = f.texte.value.trim();
+    if (!texte) return;
+    Donnees.ajouter("todos", { texte, fait: false, par: App.moi().nom, creeLe: maintenant() }).catch(err => App.toast("Refusé : " + err.message, true));
+    f.texte.value = "";
+  }
+
+  function cocherTodo(id) {
+    const t = (S.todos || []).find(x => x.id === id);
+    if (!t) return;
+    Donnees.mettreAJour("todos/" + id, t.fait ? { fait: false, faitLe: null, faitPar: null } : { fait: true, faitLe: maintenant(), faitPar: App.moi().nom })
+      .catch(err => App.toast("Refusé : " + err.message, true));
+  }
+
+  // ---------- Comptes ----------
+
+  async function chargerComptes() {
+    dessiner();
+    const res = await appel("comptesListe", {});
+    if (!S.groupe || S.page !== "comptes") return;
+    S.comptes = res.ok ? res : { erreur: res.message || "Chargement impossible." };
+    dessiner();
+  }
+
+  function htmlComptes() {
+    const c = S.comptes;
+    if (!c) return `<div class="vide">Chargement…</div>`;
+    if (c.erreur) return `<div class="vide">${esc(c.erreur)}</div>`;
+    const jour = ms => ms ? new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "jamais";
+    return `<div class="b-barre"><b>${c.comptes.length} compte(s)</b><button class="bouton" data-b-compte-modifier="">➕ Nouveau compte</button></div>
+      ${c.comptes.map((x, i) => `<div class="b-compte ${x.actif ? "" : "inactif"}">
+        <div class="b-nom"><b>${esc(x.nom)}</b> ${x.actif ? "" : `<em class="b-hors">désactivé</em>`}
+          <small>${x.roles.map(r => esc(ROLES[r] || r)).join(", ") || "aucun rôle"}${x.runner ? " · runner « " + esc(x.runner) + " »" : ""}</small>
+          <small>Dernière connexion : ${jour(x.derniere)} · ${x.aCode ? "code défini" : "⚠️ pas de code"}</small></div>
+        <div class="ligne"><button class="bouton gris" data-b-compte-modifier="${i}">Modifier</button><button class="bouton gris" data-b-compte-code="${i}">🔑 Nouveau code</button></div></div>`).join("")}
+      <div class="b-info">Synchronisé avec l'onglet « _Comptes App » du classeur. Les droits s'additionnent quand un compte a plusieurs rôles.</div>`;
+  }
+
+  function modalCompte(i) {
+    const c = S.comptes;
+    const x = i === "" ? { nom: "", roles: [], runner: "", actif: true } : c.comptes[Number(i)];
+    ouvrirModal(`<form id="b-form-compte" data-b-ancien="${i === "" ? "" : esc(x.nom)}"><h3>${i === "" ? "Nouveau compte" : "Compte de " + esc(x.nom)}</h3>
+      <label>Prénom (sert à se connecter)<input name="nom" value="${esc(x.nom)}" required></label>
+      <div class="b-roles">${c.roles.map(r => `<label class="b-check"><input type="checkbox" name="role" value="${esc(r)}" ${x.roles.indexOf(r) !== -1 ? "checked" : ""}> ${esc(ROLES[r] || r)}</label>`).join("")}</div>
+      <label>Runner associé<select name="runner"><option value=""></option>${c.runners.map(r => `<option ${r === x.runner ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
+      <label class="b-check"><input type="checkbox" name="actif" ${x.actif ? "checked" : ""}> Compte actif</label>
+      <div class="ligne"><button class="bouton" type="submit">Enregistrer</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
+      ${i === "" ? `<div class="b-info">Après l'enregistrement, génère son code avec « Nouveau code » puis envoie-le par WhatsApp.</div>` : ""}</form>`);
+  }
+
+  async function enregistrerCompte(f) {
+    const ancien = f.dataset.bAncien;
+    const roles = [...f.querySelectorAll("[name=role]:checked")].map(e => e.value);
+    const bouton = f.querySelector("[type=submit]");
+    bouton.disabled = true;
+    const res = await appel("compteEnregistrer", { nom: f.nom.value, ancienNom: ancien, roles, runner: f.runner.value, actif: f.actif.checked }, "Compte enregistré ✓");
+    bouton.disabled = false;
+    if (res.ok) { fermerModal(); chargerComptes(); }
+  }
+
+  async function nouveauCode(i) {
+    const x = S.comptes.comptes[Number(i)];
+    if (!confirm("Générer un nouveau code pour " + x.nom + " ? L'ancien code ne marchera plus.")) return;
+    const res = await appel("compteNouveauCode", { nom: x.nom });
+    if (!res.ok) return;
+    chargerComptes();
+    ouvrirModal(`<div class="b-code-modal"><h3>Code de ${esc(res.nom)}</h3><div class="b-code">${esc(res.code)}</div>
+      <div class="b-info">Ce code n'est affiché qu'une seule fois. Envoie-le tout de suite par WhatsApp.</div>
+      <label>Numéro WhatsApp (laisse vide pour choisir le contact dans WhatsApp)<input id="b-code-tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
+      <div class="ligne"><a class="bouton" id="b-code-lien" target="_blank" rel="noopener" data-b-code="${esc(res.code)}" data-b-nom="${esc(res.nom)}">📲 Envoyer par WhatsApp</a>
+      <button class="bouton gris" data-b-fermer>Fermer</button></div></div>`);
+    majLienCode();
+  }
+
+  function majLienCode() {
+    const a = document.getElementById("b-code-lien");
+    if (!a) return;
+    const texte = "Salut " + a.dataset.bNom + ", voici ton code personnel pour l'appli EAD Backstage : " + a.dataset.bCode + ". Ne le partage pas.";
+    const lien = App.whatsapp(document.getElementById("b-code-tel").value);
+    a.href = (lien || "https://wa.me/") + "?text=" + encodeURIComponent(texte);
+  }
+
+  // ---------- Événements ----------
+
+  function clic(e) {
+    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-renommer],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code]");
+    if (!t) return;
+    const d = t.dataset;
+    if ("bAller" in d) {
+      if ("bJour" in d) { S.jourFiltre = d.bJour; }
+      if (d.bAller === "dispatch" || d.bAller === "loges" || d.bAller === "moi" || PAGES.indexOf(d.bAller) !== -1) App.aller(d.bAller);
+    } else if ("bOuvrir" in d) ouvrirFiche(d.bOuvrir);
+    else if ("bRetour" in d) fermerFiche();
+    else if ("bNouvelArtiste" in d) { S.fiche = "nouveau"; dessiner(); window.scrollTo(0, 0); }
+    else if ("bJour" in d) { S.jourFiltre = d.bJour; dessiner(); }
+    else if ("bCat" in d) { const z = document.getElementById("b-rider"); z.dataset.cat = d.bCat; majRider(); }
+    else if ("bQte" in d) changerQte(d.bId, Number(d.bQte));
+    else if ("bEditer" in d) modalProduit(d.bEditer);
+    else if ("bSuppr" in d) supprimerProduit(d.bSuppr);
+    else if ("bRapide" in d) { const q = document.querySelector("#b-form-ajout [name=qte]"); q.value = d.bRapide; q.focus(); }
+    else if ("bCopier" in d) copierRider();
+    else if ("bRun" in d) modalRun();
+    else if ("bFermer" in d) fermerModal();
+    else if ("bCourses" in d) { S.invCourses = !S.invCourses; dessiner(); }
+    else if ("bArchives" in d) { S.invArchives = !S.invArchives; dessiner(); }
+    else if ("bSignales" in d) chercherSignales();
+    else if ("bImporter" in d) importerInventaire();
+    else if ("bCoursesProduit" in d) { const p = S.inventaire.find(x => x.id === d.bCoursesProduit); if (p) Donnees.mettreAJour("inventaire/" + p.id, { courses: !p.courses }).catch(err => App.toast("Refusé : " + err.message, true)); }
+    else if ("bRenommer" in d) renommerProduit(d.bRenommer);
+    else if ("bArchiver" in d) { const p = S.inventaire.find(x => x.id === d.bArchiver); if (p) Donnees.mettreAJour("inventaire/" + p.id, { archive: !p.archive }).catch(err => App.toast("Refusé : " + err.message, true)); }
+    else if ("bAjouterSignale" in d) ajouterSignales([S.signales[Number(d.bAjouterSignale)]]);
+    else if ("bToutSignale" in d) ajouterSignales(S.signales.slice());
+    else if ("bTodo" in d) cocherTodo(d.bTodo);
+    else if ("bTodoSuppr" in d) { if (confirm("Supprimer cette tâche ?")) Donnees.supprimer("todos/" + d.bTodoSuppr).catch(err => App.toast("Refusé : " + err.message, true)); }
+    else if ("bCompteModifier" in d) modalCompte(d.bCompteModifier);
+    else if ("bCompteCode" in d) nouveauCode(d.bCompteCode);
+  }
+
+  function saisie(e) {
+    const el = e.target;
+    if (el.id === "b-recherche") {
+      S.recherche = el.value;
+      const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes();
+    } else if (el.id === "b-inv-recherche") { S.invFiltre = el.value; const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } }
+    else if (el.id === "b-inv-cat") { S.invCat = el.value; const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } }
+    else if (el.form && el.form.id === "b-form-ajout" && el.name === "cat") majDatalist(el.value);
+    else if (el.form && el.form.id === "b-form-ajout" && el.name === "produit") {
+      const idx = indexInventaire();
+      const info = document.getElementById("b-ajout-info");
+      if (info) info.textContent = idx && el.value.trim() && !idx[cleProduit(el.form.cat.value, el.value)] ? "Absent de l'inventaire : accepté, mais signalé." : "";
+    } else if (el.id === "b-code-tel") majLienCode();
+  }
+
+  function soumettre(f) {
+    if (f.id === "b-form-ajout") ajouterProduit(f);
+    else if (f.id === "b-form-produit") enregistrerProduit(f);
+    else if (f.id === "b-form-run") enregistrerRun(f);
+    else if (f.id === "b-form-artiste") enregistrerArtiste(f);
+    else if (f.id === "b-form-inv") ajouterInventaire(f);
+    else if (f.id === "b-form-todo") ajouterTodo(f);
+    else if (f.id === "b-form-compte") enregistrerCompte(f);
+  }
+
+  return { pages: PAGES, rendre, fermer };
+})();
+window.Bureau = Bureau;

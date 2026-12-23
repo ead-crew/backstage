@@ -10,7 +10,8 @@ const API_MARQUEUR = "ead-runs";
 const API_TAILLE_MORCEAU = 30000;
 let API_UTILISATEUR = null;
 // Écritures refusées pendant le retour à la normale du mode secours ; les riders le sont aussi pendant tout le secours.
-const API_ACTIONS_RIDERS = ["cocherProduit", "enregistrerProduit", "supprimerProduit", "photo"];
+const API_ACTIONS_RIDERS = ["cocherProduit", "enregistrerProduit", "supprimerProduit", "photo", "riderSynchroniser", "artisteEnregistrer",
+  "inventaireImporter", "inventaireRenommer"];
 const API_ACTIONS_ECRITURE = API_ACTIONS_RIDERS.concat(["statut", "enregistrerRun", "ajouterRun", "lierArtiste", "synchroRun"]);
 
 function doPost(e) {
@@ -88,6 +89,21 @@ function apiRouter_(req) {
         return peut("ridersEdition") ? logSupprimerProduit_(p) : refus;
       case "photo":
         return peut("ridersEdition") ? logPhoto_(p) : refus;
+      // Pages de préparation (Api_Bureau.gs)
+      case "artisteEnregistrer":
+        return peut("artistesEdition") ? burArtisteEnregistrer_(p) : refus;
+      case "riderSynchroniser":
+        return peut("ridersEdition") ? burRiderSynchroniser_(p.idArtiste) : refus;
+      case "inventaireImporter":
+        return peut("inventaire") ? burInventaireImporter_() : refus;
+      case "inventaireRenommer":
+        return peut("inventaire") ? burInventaireRenommer_(p) : refus;
+      case "comptesListe":
+        return peut("comptes") ? burComptesListe_() : refus;
+      case "compteEnregistrer":
+        return peut("comptes") ? burCompteEnregistrer_(user, p) : refus;
+      case "compteNouveauCode":
+        return peut("comptes") ? burCompteNouveauCode_(p) : refus;
       case "exportImmat":
         return peut("exports") ? expImmatriculations_() : refus;
       case "exportRepas":

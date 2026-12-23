@@ -245,8 +245,8 @@ window.Dispatch = (() => {
         <label>Jour du pick-up<select id="eJour"><option value="">auto</option>${D.jours.map(j => `<option value="${j.cle}" ${j.cle === r.jour ? "selected" : ""}>${esc(j.cle)}</option>`).join("")}</select></label>
       </div>
       <div class="deux">
-        <label>Pick-up<input id="ePu" type="time" value="${esc(r.pu)}"></label>
-        <label>Drop-off<input id="eDo" type="time" value="${esc(r.do)}"></label>
+        <label>Pick-up<input id="ePu" data-h24 type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" value="${esc(r.pu)}"></label>
+        <label>Drop-off<input id="eDo" data-h24 type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" value="${esc(r.do)}"></label>
       </div>
       <label>Lieu pick-up<select id="eLieuPu">${optionsLieux(r.lieuPu)}</select></label>
       <label>Lieu drop-off<select id="eLieuDo">${optionsLieux(r.lieuDo)}</select></label>

@@ -96,6 +96,10 @@ const Donnees = (() => {
     return suivre(ouvrir().doc(chemin).update(champs));
   }
 
+  function supprimer(chemin) {
+    return suivre(ouvrir().doc(chemin).delete());
+  }
+
   function ajouter(nomCollection, valeurs) {
     return suivre(ouvrir().collection(nomCollection).add(valeurs));
   }
@@ -133,5 +137,5 @@ const Donnees = (() => {
   window.addEventListener("online", signaler);
   window.addEventListener("offline", signaler);
 
-  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, surErreur, compter, lectures, effacerLocal, ecritureEnAttente };
+  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, supprimer, etat, surEtat, surErreur, compter, lectures, effacerLocal, ecritureEnAttente };
 })();

@@ -17,6 +17,9 @@ const API_CAPACITES = {
   runsEdition: ["dispatch-run", "creation-rider", "admin"],
   ridersEdition: ["loges", "dispatch-run", "creation-rider", "president", "admin"],
   exports: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"],
+  artistesEdition: ["president", "creation-rider", "admin"],
+  inventaire: ["creation-rider", "admin"],
+  comptes: ["admin"],
   vueDispatch: ["dispatch-run", "admin"],
   vueLoges: ["loges", "cuisine", "president", "creation-rider", "admin"]
 };

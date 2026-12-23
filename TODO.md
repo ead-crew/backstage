@@ -108,9 +108,9 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [x] [DECISION] On reste sur Firestore pour le moment (23/12/2026) ; on réévaluera plus tard avec la mesure des lectures (compteur dans Moi).
 - [x] [DECISION] Tous les runners lisent les contacts des artistes (téléphone et email, via `contacts/`). L’app n’affiche que le téléphone. Risque connu : les emails restent lisibles par un client Firestore direct.
 - [x] [TEST] Confirmé sur appareil (23/12/2026) : règles publiées dans la console, bouton WhatsApp, déconnexion hors ligne. Reste : retirer le réglage de test avant la bascule en production (lot 2 ou 4).
-- [ ] [CONFIG] `API_URL` dans `config.js` pointe aujourd'hui sur le déploiement `ead-backstage-test`. À repointer vers le déploiement de production avant la bascule.
-- [ ] [TEST] **Mesurer les quotas Firestore sur une journée simulée** (objectif : moins de 25 000 lectures par jour) pour décider de rester sur Firestore. Point de décision du lot 1.
-- [ ] [DATA] Anciennes sous-collections `runs/{id}/contact` : script prêt (`Nettoyage_Firestore.gs`, aperçu puis suppression). **À lancer dans l'éditeur Apps Script.**
+- [x] [CONFIG] `API_URL` dans `config.js` pointe sur le déploiement de production (confirmé le 23/12/2026).
+- [ ] [TEST] Mesurer les quotas Firestore sur une journée simulée (objectif : moins de 25 000 lectures par jour) : reporté, décision de rester sur Firestore prise le 23/12/2026. Compteur de lectures dans Moi ; à refaire quand les riders seront migrés.
+- [x] [DATA] Anciennes sous-collections `runs/{id}/contact` supprimées (script `Nettoyage_Firestore.gs`, 23/12/2026).
 
 Synchro Sheet ↔ Firestore : **codée, à valider sur une copie du classeur** (`appscript/Sync_Logique.gs`, `appscript/Sync_Serveur.gs`, tests `npm run test:sync` dans `firebase/`).
 - [x] [SYNC] Fiche → Firestore par **file d'attente** : une modification de cellule est seulement notée (`syncMarquerModification_` via `dispOnEdit`, sans verrou ni appel réseau) ; l'envoi se fait en lot, un traitement à la fois (`syncTraiterFile_`), ~3 s après la dernière modification ou par le déclencheur d'une minute (`syncPasseriodique`). Remplace la synchro immédiate sous verrou, qui échouait avec « Quelqu'un d'autre enregistre en ce moment ». Un élément en échec est repris 8 fois puis noté dans `_Journal`.

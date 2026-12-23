@@ -107,11 +107,12 @@ const Bureau = (() => {
     S.secours = secours();
     S.groupe = G();
     vue.innerHTML = `<div id="bureau" class="bureau"><div id="b-erreur" class="b-erreur" hidden></div><div id="b-corps"></div><div id="b-modal"></div></div>`;
+    const racine2 = document.getElementById("bureau");
     $b("#b-corps").onclick = clic;
     $b("#b-modal").onclick = clic;
-    $b("#bureau").addEventListener("input", saisie);
-    $b("#bureau").addEventListener("change", saisie);
-    $b("#bureau").addEventListener("submit", e => { e.preventDefault(); soumettre(e.target); });
+    racine2.addEventListener("input", saisie);
+    racine2.addEventListener("change", saisie);
+    racine2.addEventListener("submit", e => { e.preventDefault(); soumettre(e.target); });
     demarrer();
   }
 

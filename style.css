@@ -263,8 +263,7 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 /* ---------- Lot 2 : pages de préparation (bureau.js) ---------- */
 .onglets { overflow-x: auto; scrollbar-width: none; }
 .onglets button { flex: 1 0 66px; }
-@media (min-width: 900px) { .onglets { max-width: 760px; } #vue { max-width: 1000px; margin: 0 auto; } }
-.bureau { max-width: 1000px; margin: 0 auto; }
+@media (min-width: 900px) { .onglets { max-width: 760px; } }
 .b-titre { margin: 4px 4px 12px; font-size: 20px; }
 .b-erreur { background: #fff0f0; color: #a40e26; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13.5px; }
 .b-info { color: #656d76; font-size: 12.5px; margin: 4px 2px; }

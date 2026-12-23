@@ -106,8 +106,9 @@ Plan de référence : `ead_backstage_2027` (`.cursor/plans/`). Les lots ci-desso
 - [x] [DATA] Import du classeur 2027 dans Firestore (`Import_Firestore.gs`, aperçu puis exécution, propriété `IMPORT_AUTORISE` retirée après usage) : 31 artistes, 81 runs, 11 runners, 13 lieux. Riders et photos non importés (lot suivant).
 - [x] [FRONT] Mode test « runs Firestore » dans l’écran runner (derrière le réglage local `ead_test_firestore`) : lecture, statuts écrits dans Firestore seulement, boutons WhatsApp (message et appel) par artiste.
 - [x] [DECISION] Tous les runners lisent les contacts des artistes (téléphone et email, via `contacts/`). L’app n’affiche que le téléphone. Risque connu : les emails restent lisibles par un client Firestore direct.
-- [ ] [TEST] Points à confirmer sur appareil : publication des règles dans la console, bouton WhatsApp, déconnexion hors ligne. Puis retirer le réglage de test avant la bascule en production (lot 2 ou 4).
-- [ ] [CONFIG] Vérifier que `API_URL` dans `config.js` est bien le déploiement de la copie 2027 (condition pour comparer Firestore et le classeur).
+- [x] [TEST] Confirmé sur appareil (23/12/2026) : règles publiées dans la console, bouton WhatsApp, déconnexion hors ligne. Reste : retirer le réglage de test avant la bascule en production (lot 2 ou 4).
+- [ ] [CONFIG] `API_URL` dans `config.js` pointe aujourd'hui sur le déploiement `ead-backstage-test`. À repointer vers le déploiement de production avant la bascule.
+- [ ] [TEST] **Mesurer les quotas Firestore sur une journée simulée** (objectif : moins de 25 000 lectures par jour) pour décider de rester sur Firestore. Point de décision du lot 1.
 - [ ] [DATA] Anciennes sous-collections `runs/{id}/contact` créées par un import antérieur : orphelines, à supprimer.
 
 Synchro Sheet ↔ Firestore : **codée, à valider sur une copie du classeur** (`appscript/Sync_Logique.gs`, `appscript/Sync_Serveur.gs`, tests `npm run test:sync` dans `firebase/`).
@@ -117,13 +118,15 @@ Synchro Sheet ↔ Firestore : **codée, à valider sur une copie du classeur** (
 - [x] [SYNC] Conflit champ par champ : l'appli gagne, la cellule est signalée (fond rouge + note).
 - [x] [SYNC] Anciens écrivains de `code_2026` désactivés (`syncRecapRunsVersFiches`, `gererModifRecapVersFiche`, remise du runner à « TODO » à chaque modification d'heure).
 - [x] [SYNC] Règles Firestore : le runner peut poser `aSynchroniserSheet` (test ajouté).
-- [ ] [TEST] Valider sur une copie du classeur : aller-retour, conflit, suppression archivée, produit ajouté dans la fiche, run dupliqué. Pas encore exécuté contre Google Sheets ni Firestore réels.
+- [x] [TEST] Validé sur la copie du classeur (23/12/2026) : aller-retour, conflit, suppression archivée, produit ajouté dans la fiche, run dupliqué. Pas encore exécuté contre Google Sheets ni Firestore réels.
 - [x] [SYNC] Pax en texte libre (« 2 », « 2+1 », « 3 + chauffeur ») : affiché tel quel, colonne P au format texte dans la fiche. Le nombre de places est la somme des nombres trouvés (`dispNombrePax_`, testé).
 - [ ] [TODO] Synchro des infos artiste (fiche ↔ Firestore) : à faire plus tard ; décider d'abord quels champs sont modifiables depuis la fiche.
 - [ ] [TODO] Tests de bout en bout sur la copie : appli → fiche (statut runner, produit), conflits appli/fiche sur un même champ.
 - [ ] [TODO] Limite connue : suppression d'un produit dans l'appli sans marqueur (la fiche peut le faire revenir).
 - [x] [DECISION] Limite de 51 lignes par artiste : non contrôlée, jugée sans risque (23/12/2026).
 - [x] [SYNC] Suppression dans la fiche : produit et run sont copiés dans la collection `archives` (racine de Firestore) avant d'être supprimés ; un run effacé en entier (colonne V comprise) est retrouvé en comparant avec Firestore.
+
+- [x] [SECOURS] **Mode secours** (23/12/2026) : `Secours_Serveur.gs` (réglage dans les propriétés du script, activation et retour par l'admin, file de synchro en pause, retour = fiches recopiées dans Firestore puis écritures rouvertes, alerte aux admins), `Api_Serveur.gs` (actions `secours`, `secoursActiver`, `secoursDesactiver`, `secoursSignaler` ; riders refusés en secours, toute écriture refusée pendant le retour), app (bandeau, bloc admin dans Moi, détection quota/panne via `Donnees.surErreur`). Testé par l'admin sur la copie. Reste : l'exercice de panne réelle (lot 6), masquer inventaire et todo en secours (lot 2).
 
 Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`, `loges.js` et `app.js`.
 

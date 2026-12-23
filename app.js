@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.23-o";
+const VERSION = "2026.12.23-p";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -280,6 +280,7 @@ async function etatBaseFirestore() {
     const db = await firestoreOuvert();
     if (!db) return "⚠️ Pas encore reliée : le serveur n'a pas délivré de jeton Firebase (vérifie la propriété FIREBASE_SA_JSON).";
     const snap = await db.collection("lieux").limit(1).get();
+    if (!snap.metadata.fromCache) Donnees.compter(snap.size);
     const cache = Donnees.etat().persistance === "active" ? "actif" : Donnees.etat().persistance;
     return "✅ Base connectée · lecture autorisée" + (snap.empty ? " (base encore vide)." : ".") + " Cache hors ligne : " + cache + ".";
   } catch (err) {
@@ -749,6 +750,7 @@ function rendreMoi() {
         <button class="bouton gris" data-export="exportRepas">🍽️ Repas par jour</button></div>
       <div class="info" id="mExports"></div></div>` : ""}
     <div class="bloc moi"><b>🗄️ Base de données</b><div class="info" id="mBase">${esc(ETAT_BASE || "Appuie sur « Tester » pour vérifier la liaison avec la base.")}</div>
+      <div class="info">📊 Lectures facturées aujourd'hui sur ce téléphone : <b>${Donnees.lectures()}</b> (quota gratuit : 50 000 par jour pour tout le projet).</div>
       <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button>
         <button class="bouton gris" id="mRunsTest">${testFirestore() ? "Désactiver" : "Activer"} les runs Firestore (test)</button></div></div>
     <div class="bloc moi"><b>🛠️ Ça bugge ?</b><div class="info">Recharge l'appli en effaçant les fichiers gardés sur le téléphone (tes runs et ta connexion sont conservés).</div>

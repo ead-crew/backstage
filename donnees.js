@@ -11,6 +11,24 @@ const Donnees = (() => {
   let surChangement = null;
   let surPanne = null; // appelé avec chaque erreur Firestore (écoute ou écriture) : l'app y détecte un quota atteint ou une panne
 
+  // Compteur de lectures facturées de ce téléphone, par jour (localStorage). Les documents venant du cache local ne comptent pas.
+  // Sert à mesurer la consommation du quota gratuit (50 000 lectures par jour pour tout le projet).
+  function cleLectures() {
+    const d = new Date();
+    return "ead_lectures_" + d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function compter(n) {
+    if (!n) return;
+    try {
+      localStorage.setItem(cleLectures(), String((Number(localStorage.getItem(cleLectures())) || 0) + n));
+    } catch (e) { /* stockage plein : pas de compteur */ }
+  }
+
+  function lectures() {
+    return Number(localStorage.getItem(cleLectures())) || 0;
+  }
+
   function signalerErreur(err) {
     if (surPanne) surPanne(err);
   }
@@ -49,11 +67,11 @@ const Donnees = (() => {
   // Écoute une requête en direct. cb reçoit { documents, enAttente, depuisCache }.
   // Renvoie la fonction qui arrête l'écoute.
   function ecouter(requete, cb, surErreurEcoute) {
-    return requete.onSnapshot({ includeMetadataChanges: true }, snap => cb({
+    return requete.onSnapshot({ includeMetadataChanges: true }, snap => (!snap.metadata.fromCache && compter(snap.docChanges().length), cb({
       documents: snap.docs.map(d => Object.assign({ id: d.id }, d.data())),
       enAttente: snap.metadata.hasPendingWrites,
       depuisCache: snap.metadata.fromCache
-    }), err => {
+    })), err => {
       signalerErreur(err);
       if (surErreurEcoute) surErreurEcoute(err);
     });
@@ -115,5 +133,5 @@ const Donnees = (() => {
   window.addEventListener("online", signaler);
   window.addEventListener("offline", signaler);
 
-  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, surErreur, effacerLocal, ecritureEnAttente };
+  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, surErreur, compter, lectures, effacerLocal, ecritureEnAttente };
 })();

@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.23-m";
+const VERSION = "2026.12.23-n";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -81,7 +81,92 @@ async function api(action, params) {
     seDeconnecter(true);
     throw new Error(json.message);
   }
+  if (json.secours) majSecours(json.secours);
   return json;
+}
+
+// ---------- Mode secours (Secours_Serveur.gs) ----------
+// Quand l'admin l'active, tout le monde passe par l'API (Apps Script + fiches) : plus de lecture Firestore, riders en lecture seule.
+// Le serveur renvoie l'état dans chaque réponse « poll » et « moi » : il est donc connu en moins de 15 s.
+
+const PANNE = { dernier: 0 };
+
+function secoursActif() {
+  return !!(A.secours && A.secours.actif);
+}
+
+function majSecours(s) {
+  const avant = A.secours;
+  A.secours = s;
+  if (s.actif) A.panne = false;
+  afficherSecours();
+  if (!avant && s.actif) arreterRunsFirestore(); // premier état connu : secours déjà actif, on coupe les écoutes démarrées au lancement
+  if (!avant || avant.actif === s.actif) {
+    if (avant && avant.retour !== s.retour && A.onglet === "moi" && $("#vue")) rendreMoi();
+    return;
+  }
+  if (s.actif) arreterRunsFirestore();
+  else demarrerRunsFirestore();
+  rendre();
+}
+
+function afficherSecours() {
+  const el = $("#secours");
+  if (!el) return;
+  const s = A.secours;
+  const admin = A.moi && A.moi.roles.indexOf("admin") !== -1;
+  let html = "";
+  if (s && s.actif && s.retour) {
+    html = "🔄 Retour à la normale en cours : les modifications sont fermées quelques minutes.";
+  } else if (s && s.actif) {
+    html = "🆘 Mode secours : les mises à jour arrivent toutes les " + (CFG.POLL_SECONDES || 15) + " s et les riders sont en lecture seule.";
+  } else if (A.panne && admin) {
+    html = `⚠️ Firestore ne répond plus. <button class="bouton" data-onglet="moi">Ouvrir le mode secours</button>`;
+  }
+  el.innerHTML = html;
+  el.className = html ? "secours" + (s && s.actif ? "" : " panne") : "";
+}
+
+// Appelé pour chaque erreur Firestore : un quota atteint, ou un service injoignable alors que le téléphone a du réseau,
+// préviennent le serveur (qui alerte les admins, au plus une fois par 10 min).
+function signalerPanneFirestore(err) {
+  const code = String((err && err.code) || "");
+  const quota = code.indexOf("resource-exhausted") !== -1;
+  const injoignable = code.indexOf("unavailable") !== -1 || code.indexOf("deadline-exceeded") !== -1;
+  if (!A.jeton || (!quota && !(injoignable && navigator.onLine)) || secoursActif()) return;
+  if (Date.now() - PANNE.dernier < 600000) return;
+  PANNE.dernier = Date.now();
+  A.panne = true;
+  afficherSecours();
+  // Si l'API répond, le réseau est bon : le problème vient bien de Firestore.
+  api("secoursSignaler", { message: code }).catch(() => {});
+}
+Donnees.surErreur(signalerPanneFirestore);
+
+async function basculerSecours(activer) {
+  const bouton = $("#mSecoursBtn");
+  if (bouton) bouton.disabled = true;
+  try {
+    const res = activer ? await api("secoursActiver", { raison: A.panne ? "Firestore ne répond plus" : "" }) : await api("secoursDesactiver");
+    toast(res.ok ? (activer ? "Mode secours activé pour tout le monde" : res.secours && res.secours.actif ? "Retour à la normale en cours…" : "Retour à la normale terminé") : res.message, !res.ok);
+  } catch (err) {
+    toast("Mode secours : " + err.message, true);
+  }
+  if (A.onglet === "moi") rendreMoi();
+}
+
+function blocSecours() {
+  if (A.moi.roles.indexOf("admin") === -1) return "";
+  const s = A.secours || {};
+  const synchro = s.derniereSynchro ? "Dernière synchro réussie (Firestore → fiches) : " + heureCourte(new Date(s.derniereSynchro)) + ". Le mode secours ne vaut que si les fiches sont à jour."
+    : "Aucune synchro Firestore → fiches enregistrée.";
+  const etat = s.actif && s.retour ? "🔄 Retour à la normale en cours : les fiches sont recopiées dans Firestore."
+    : s.actif ? "🆘 Actif depuis " + heureCourte(new Date(s.depuis)) + (s.par ? " (" + s.par + ")" : "") + (s.raison ? " : " + s.raison : "") + "."
+    : "Désactivé : l'appli utilise Firestore.";
+  const bouton = s.retour ? "" : s.actif ? `<button class="bouton" id="mSecoursBtn" data-secours="0">↩️ Revenir à la normale</button>`
+    : `<button class="bouton rouge" id="mSecoursBtn" data-secours="1">🆘 Activer le mode secours</button>`;
+  return `<div class="bloc moi"><b>🆘 Mode secours</b><div class="info">${esc(etat)}</div><div class="info">${esc(synchro)}</div>
+    <div class="ligne">${bouton}</div></div>`;
 }
 
 async function rafraichir() {
@@ -276,7 +361,7 @@ function seDeconnecter(expiree) {
   if (A.jeton && !expiree) api("deconnexion", { push: localStorage.getItem("ead_push") || "" }).catch(() => {});
   // ead_push doit disparaître sinon le compte suivant sur ce téléphone n'est jamais réabonné.
   ["ead_jeton", "ead_moi", "ead_donnees", "ead_onglet", "ead_push", "ead_push_erreur"].forEach(k => localStorage.removeItem(k));
-  Object.assign(A, { jeton: null, moi: null, donnees: null, onglet: "" });
+  Object.assign(A, { jeton: null, moi: null, donnees: null, onglet: "", secours: null, panne: false });
   ETAT_BASE = "";
   arreterRunsFirestore();
   deconnecterFirestore();
@@ -299,11 +384,13 @@ function lancer() {
   $("#racine").innerHTML = `
     <div class="entete"><span class="titre">🚐 EAD Backstage</span><span id="etat" class="etat">…</span>
       <button class="recharger" data-recharger="1" title="Recharger l'appli" aria-label="Recharger l'appli">⟳</button></div>
+    <div id="secours"></div>
     <main id="vue"></main>
     <nav class="onglets" id="onglets"></nav>`;
   const visibles = ongletsVisibles();
   if (!visibles.some(o => o.cle === A.onglet)) A.onglet = visibles[0].cle;
   dessinerOnglets();
+  afficherSecours();
   if (A.donnees) rendre();
   else $("#vue").innerHTML = `<div class="vide">Chargement…</div>`;
   rafraichir();
@@ -338,7 +425,7 @@ let RUNS_FS_STOP = null;
 let CONTACTS_STOP = null; // écoute des téléphones (collection contacts), mode test
 let CONTACTS_TEL = {};    // identifiant artiste -> téléphone
 function testFirestore() {
-  return localStorage.getItem("ead_test_firestore") === "1";
+  return localStorage.getItem("ead_test_firestore") === "1" && !secoursActif();
 }
 
 // Runs du runner affichés : API (production) ou Firestore (mode test).
@@ -653,6 +740,7 @@ function rendreMoi() {
   $("#vue").innerHTML = `
     <div class="bloc moi"><h2>${esc(A.moi.nom)}</h2><div class="info">${esc(roles)}${A.moi.runner ? " · runner « " + esc(A.moi.runner) + " »" : ""}</div></div>
     ${installer}
+    ${blocSecours()}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
     ${A.moi.roles.some(r => r === "loges" || r === "dispatch-run" || r === "admin") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
@@ -667,6 +755,13 @@ function rendreMoi() {
       <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
       <div class="info">${esc(CFG.FESTIVAL)} · version ${esc(VERSION)}</div></div>`;
+  const bSecours = $("#mSecoursBtn");
+  if (bSecours) bSecours.onclick = () => {
+    const activer = bSecours.dataset.secours === "1";
+    if (activer && !confirm("Activer le mode secours pour TOUT LE MONDE ? L'appli passera par les fiches Google Sheets (riders en lecture seule).")) return;
+    if (!activer && !confirm("Revenir à la normale ? Les fiches seront recopiées dans Firestore avant de rouvrir les modifications.")) return;
+    basculerSecours(activer);
+  };
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
   // Mode test : lit les runs depuis Firestore en lecture seule. Réservé aux tests avant la bascule de production.

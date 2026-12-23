@@ -9,6 +9,15 @@ const Donnees = (() => {
   let persistance = "en cours"; // "en cours" | "active" | "indisponible"
   let enVol = 0; // écritures lancées pendant cette session et pas encore confirmées par le serveur
   let surChangement = null;
+  let surPanne = null; // appelé avec chaque erreur Firestore (écoute ou écriture) : l'app y détecte un quota atteint ou une panne
+
+  function signalerErreur(err) {
+    if (surPanne) surPanne(err);
+  }
+
+  function surErreur(cb) {
+    surPanne = cb;
+  }
 
   function signaler() {
     if (surChangement) surChangement(etat());
@@ -39,13 +48,14 @@ const Donnees = (() => {
 
   // Écoute une requête en direct. cb reçoit { documents, enAttente, depuisCache }.
   // Renvoie la fonction qui arrête l'écoute.
-  function ecouter(requete, cb, surErreur) {
+  function ecouter(requete, cb, surErreurEcoute) {
     return requete.onSnapshot({ includeMetadataChanges: true }, snap => cb({
       documents: snap.docs.map(d => Object.assign({ id: d.id }, d.data())),
       enAttente: snap.metadata.hasPendingWrites,
       depuisCache: snap.metadata.fromCache
     }), err => {
-      if (surErreur) surErreur(err);
+      signalerErreur(err);
+      if (surErreurEcoute) surErreurEcoute(err);
     });
   }
 
@@ -56,7 +66,7 @@ const Donnees = (() => {
     signaler();
     return promesse.then(
       r => { enVol--; signaler(); return r; },
-      e => { enVol--; signaler(); throw e; }
+      e => { enVol--; signaler(); signalerErreur(e); throw e; }
     );
   }
 
@@ -105,5 +115,5 @@ const Donnees = (() => {
   window.addEventListener("online", signaler);
   window.addEventListener("offline", signaler);
 
-  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, effacerLocal, ecritureEnAttente };
+  return { ouvrir, collection, ecouter, ecrire, mettreAJour, ajouter, etat, surEtat, surErreur, effacerLocal, ecritureEnAttente };
 })();

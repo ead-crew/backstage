@@ -683,6 +683,8 @@ function syncMarquerModification_(e) {
 // c'est son déclencheur qui enverra le tout (une rafale de modifications ne lance qu'un seul envoi). Sinon on envoie
 // maintenant, si personne n'est déjà en train de le faire ; sinon le déclencheur d'une minute s'en charge.
 function syncTraiterApresDelai_(marque) {
+  const secours = secoursEtat_();
+  if (secours.actif && !secours.retour) return; // mode secours : la modification reste notée, reprise au retour à la normale
   Utilities.sleep(SYNC_SRV.ATTENTE_MS);
   const props = PropertiesService.getScriptProperties().getProperties();
   const plusRecent = Object.keys(marque.lot).some(k => syncValeurFile_(props[k]).horodatage !== marque.horodatage);
@@ -799,7 +801,12 @@ function syncEchec_(ss, file, cles, nom, err) {
 // Déclencheur toutes les minutes : vide la file d'attente des fiches (si elle n'est pas vide), puis, toutes les 5 min,
 // écrit dans les fiches ce que l'appli a changé et qui n'y est pas encore (aSynchroniserSheet).
 function syncPasseriodique() {
+  const secours = secoursEtat_();
+  // En secours (Firestore supposé en panne), les fiches sont la référence : on ne vide pas la file, sinon les éléments
+  // seraient abandonnés après 8 échecs. Le retour à la normale remet toutes les fiches dans la file.
+  if (secours.actif && !secours.retour) return { secours: true };
   const envoi = syncTraiterFile_(25000);
+  if (secours.retour) { secoursVerifierRetour_(); return { envoi: envoi, retour: true }; } // rouvre l'appli quand la file est vide
   const props = PropertiesService.getScriptProperties();
   if (Date.now() - (Number(props.getProperty(SYNC_SRV.PROP_PASSAGE)) || 0) < 270000) return { envoi: envoi };
   props.setProperty(SYNC_SRV.PROP_PASSAGE, String(Date.now()));
@@ -834,6 +841,14 @@ function syncRunApi_(cle, user, autorise) {
 // file d'attente : l'envoi est fait par le déclencheur d'une minute, par lots. Un produit ou un run déjà présent dans
 // l'appli est arbitré comme une modification de la fiche (l'appli gagne en cas de conflit).
 function syncImporterRiders() {
+  const fiches = syncProgrammerToutesFiches_();
+  SpreadsheetApp.getUi().alert(fiches + " fiche(s) programmée(s) pour l'envoi.\n\n" +
+    "L'envoi se fait par lots, en une à quelques minutes, sans rien afficher. Les erreurs de saisie apparaissent en rouge dans les fiches.");
+}
+
+// Met toutes les fiches dans la file d'attente (produits + runs). Renvoie le nombre de fiches. Sert au menu ci-dessus
+// et au retour à la normale après le mode secours (secoursDesactiver_).
+function syncProgrammerToutesFiches_() {
   const ss = dispSs_();
   const F = DISP_CFG.FICHE;
   const nb = F.DERNIERE_LIGNE - F.PREMIERE_LIGNE + 1;
@@ -850,8 +865,7 @@ function syncImporterRiders() {
     fiches++;
   });
   PropertiesService.getScriptProperties().setProperties(lot);
-  SpreadsheetApp.getUi().alert(fiches + " fiche(s) programmée(s) pour l'envoi.\n\n" +
-    "L'envoi se fait par lots, en une à quelques minutes, sans rien afficher. Les erreurs de saisie apparaissent en rouge dans les fiches.");
+  return fiches;
 }
 
 // Menu « Installer le déclencheur de synchro » : crée seulement le déclencheur d'une minute (l'installation complète

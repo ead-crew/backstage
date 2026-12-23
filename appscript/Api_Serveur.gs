@@ -9,6 +9,9 @@
 const API_MARQUEUR = "ead-runs";
 const API_TAILLE_MORCEAU = 30000;
 let API_UTILISATEUR = null;
+// Écritures refusées pendant le retour à la normale du mode secours ; les riders le sont aussi pendant tout le secours.
+const API_ACTIONS_RIDERS = ["cocherProduit", "enregistrerProduit", "supprimerProduit", "photo"];
+const API_ACTIONS_ECRITURE = API_ACTIONS_RIDERS.concat(["statut", "enregistrerRun", "ajouterRun", "lierArtiste", "synchroRun"]);
 
 function doPost(e) {
   let req = null;
@@ -37,9 +40,20 @@ function apiRouter_(req) {
     const peut = capacite => apiPeut_(user, capacite);
     const refus = { ok: false, message: "Ton compte n'a pas accès à cette action." };
 
+    // Mode secours (Secours_Serveur.gs) : réglage lisible par tous, modifiable par l'admin seulement.
+    if (req.action === "secours") return { ok: true, secours: secoursEtat_() };
+    if (req.action === "secoursSignaler") return secoursSignaler_(user, p.message);
+    if (req.action === "secoursActiver") return est("admin") ? secoursActiver_(user, p.raison) : refus;
+    if (req.action === "secoursDesactiver") return est("admin") ? secoursDesactiver_(user) : refus;
+    const secours = secoursEtat_();
+    if (secours.actif && API_ACTIONS_ECRITURE.indexOf(req.action) !== -1) {
+      if (secours.retour) return { ok: false, secours: true, message: "Retour à la normale en cours : les modifications sont fermées quelques minutes." };
+      if (API_ACTIONS_RIDERS.indexOf(req.action) !== -1) return { ok: false, secours: true, message: "Mode secours : les riders sont en lecture seule." };
+    }
+
     switch (req.action) {
       case "moi":
-        return { ok: true, utilisateur: apiProfil_(user) };
+        return { ok: true, utilisateur: apiProfil_(user), secours: secoursEtat_() };
       case "jetonFirebase":
         // Le jeton Firebase dure une heure : l'app le renouvelle avant expiration, avec la session.
         return { ok: true, jetonFirebase: apiJetonFirebase_(user) };
@@ -49,7 +63,7 @@ function apiRouter_(req) {
         apiDeconnexion_(req.token);
         return { ok: true };
       case "poll":
-        return Object.assign({ ok: true }, dispPoll_());
+        return Object.assign({ ok: true, secours: secoursEtat_() }, dispPoll_());
       case "donnees":
         return { ok: true, donnees: apiDonneesPour_(user) };
       case "statut":

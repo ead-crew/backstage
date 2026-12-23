@@ -11,6 +11,9 @@ a { color: #2f6fed; }
 .entete .titre { font-weight: 700; font-size: 17px; }
 .entete .etat { margin-left: auto; font-size: 12px; opacity: .85; }
 .entete .etat.ko { color: #ff9b9b; opacity: 1; }
+.secours { padding: 8px 16px; background: #a40e26; color: #fff; font-size: 13px; font-weight: 600; }
+.secours.panne { background: #b45309; }
+.secours .bouton { margin-left: 8px; padding: 4px 10px; }
 .entete .recharger { flex: none; width: 36px; height: 36px; margin: -6px -8px -6px 0; border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
 .entete .recharger:active { background: rgba(255,255,255,.15); }
 #vue { padding: 12px 12px calc(84px + env(safe-area-inset-bottom)); }

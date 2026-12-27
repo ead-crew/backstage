@@ -927,6 +927,7 @@ const Bureau = (() => {
     ouvrirModal(`<form id="b-form-compte" data-b-ancien="${i === "" ? "" : esc(x.nom)}"><h3>${i === "" ? "Nouveau compte" : "Compte de " + esc(x.nom)}</h3>
       <label>Prénom (sert à se connecter)<input name="nom" value="${esc(x.nom)}" required></label>
       <div class="b-roles">${c.roles.map(r => `<label class="b-check"><input type="checkbox" name="role" value="${esc(r)}" ${x.roles.indexOf(r) !== -1 ? "checked" : ""}> ${esc(ROLES[r] || r)}</label>`).join("")}</div>
+      <label>Téléphone WhatsApp (colonne G de _Comptes App)<input name="tel" inputmode="tel" placeholder="06 12 34 56 78" value="${esc(x.tel || "")}"></label>
       <label>Runner associé<select name="runner"><option value=""></option>${c.runners.map(r => `<option ${r === x.runner ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
       <label class="b-check"><input type="checkbox" name="actif" ${x.actif ? "checked" : ""}> Compte actif</label>
       <div class="ligne"><button class="bouton" type="submit">Enregistrer</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
@@ -936,7 +937,7 @@ const Bureau = (() => {
   async function enregistrerCompte(f) {
     const ancien = f.dataset.bAncien;
     const roles = [...f.querySelectorAll("[name=role]:checked")].map(e => e.value);
-    const params = { nom: f.nom.value, ancienNom: ancien, roles, runner: f.runner.value, actif: f.actif.checked };
+    const params = { nom: f.nom.value, tel: f.tel.value, ancienNom: ancien, roles, runner: f.runner.value, actif: f.actif.checked };
     fermerModal();
     App.toast("Enregistrement du compte…");
     const res = await appel("compteEnregistrer", params, "Compte enregistré ✓");
@@ -951,7 +952,7 @@ const Bureau = (() => {
     chargerComptes();
     ouvrirModal(`<div class="b-code-modal"><h3>Code de ${esc(res.nom)}</h3><div class="b-code">${esc(res.code)}</div>
       <div class="b-info">Ce code n'est affiché qu'une seule fois. Envoie-le tout de suite par WhatsApp.</div>
-      <label>Numéro WhatsApp (laisse vide pour choisir le contact dans WhatsApp)<input id="b-code-tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
+      <label>Numéro WhatsApp (laisse vide pour choisir le contact dans WhatsApp)<input id="b-code-tel" inputmode="tel" placeholder="06 12 34 56 78" value="${esc(res.tel || "")}"></label>
       <div class="ligne"><a class="bouton" id="b-code-lien" target="_blank" rel="noopener" data-b-code="${esc(res.code)}" data-b-nom="${esc(res.nom)}">📲 Envoyer par WhatsApp</a>
       <button class="bouton gris" data-b-fermer>Fermer</button></div></div>`);
     majLienCode();

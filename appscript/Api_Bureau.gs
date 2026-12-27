@@ -360,7 +360,7 @@ function burComptesListe_() {
   const sheet = dispSs_().getSheetByName(API_CFG.SHEET_COMPTES);
   const comptes = [];
   if (sheet && sheet.getLastRow() > 1) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, API_COL.DERNIERE).getValues().forEach(v => {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, API_COL.TEL).getValues().forEach(v => {
       const nom = String(v[API_COL.NOM - 1]).trim();
       if (!nom) return;
       const d = v[API_COL.DERNIERE - 1];
@@ -370,6 +370,7 @@ function burComptesListe_() {
         runner: String(v[API_COL.RUNNER - 1]).trim(),
         actif: v[API_COL.ACTIF - 1] === true || String(v[API_COL.ACTIF - 1]).toUpperCase() === "TRUE",
         aCode: !!String(v[API_COL.CODE - 1]).trim(),
+        tel: String(v[API_COL.TEL - 1]).trim(),
         derniere: d instanceof Date ? d.getTime() : null
       });
     });
@@ -401,6 +402,10 @@ function burCompteEnregistrer_(user, p) {
     const ligne = existant ? existant.ligne : sheet.getLastRow() + 1;
     sheet.getRange(ligne, API_COL.NOM, 1, 3).setValues([[nom, roles.join(", "), runner]]);
     sheet.getRange(ligne, API_COL.ACTIF).insertCheckboxes().setValue(actif);
+    // Téléphone (colonne G « Téléphone ») : stocké en texte pour garder le 0 de début.
+    const tel = burTexte_(p.tel, 30);
+    if (!sheet.getRange(1, API_COL.TEL).getValue()) sheet.getRange(1, API_COL.TEL).setValue("Téléphone").setFontWeight("bold").setBackground("#d9d9d9");
+    sheet.getRange(ligne, API_COL.TEL).setNumberFormat("@").setValue(tel);
     API_COMPTES_CACHE = null;
     return { ok: true };
   });
@@ -418,6 +423,7 @@ function burCompteNouveauCode_(p) {
     const code = String(n).padStart(6, "0");
     dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.CODE).setValue(apiHash_(code));
     API_COMPTES_CACHE = null;
-    return { ok: true, nom: compte.nom, code: code };
+    const tel = String(dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.TEL).getValue() || "").trim();
+    return { ok: true, nom: compte.nom, code: code, tel: tel };
   });
 }

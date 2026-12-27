@@ -10,7 +10,7 @@ const API_MARQUEUR = "ead-runs";
 const API_TAILLE_MORCEAU = 30000;
 let API_UTILISATEUR = null;
 // Écritures refusées pendant le retour à la normale du mode secours ; les riders le sont aussi pendant tout le secours.
-const API_ACTIONS_RIDERS = ["cocherProduit", "enregistrerProduit", "supprimerProduit", "photo", "riderSynchroniser", "artisteEnregistrer",
+const API_ACTIONS_RIDERS = ["cocherProduit", "enregistrerProduit", "supprimerProduit", "photo", "riderSynchroniser", "riderImporter", "artisteEnregistrer",
   "inventaireImporter", "inventaireRenommer", "inventaireEnregistrer"];
 const API_ACTIONS_ECRITURE = API_ACTIONS_RIDERS.concat(["statut", "enregistrerRun", "ajouterRun", "lierArtiste", "synchroRun"]);
 
@@ -94,6 +94,8 @@ function apiRouter_(req) {
         return peut("artistesEdition") ? burArtisteEnregistrer_(p) : refus;
       case "listesFiche":
         return peut("artistesEdition") ? burListesFiche_() : refus;
+      case "riderImporter":
+        return peut("ridersEdition") ? burRiderImporter_(p.idArtiste) : refus;
       case "riderSynchroniser":
         return peut("ridersEdition") ? burRiderSynchroniser_(p.idArtiste) : refus;
       case "inventaireImporter":

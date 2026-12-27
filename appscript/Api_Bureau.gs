@@ -179,6 +179,19 @@ function burRiderSynchroniser_(idArtiste) {
   return dispAvecVerrou_(() => ({ ok: true, pousse: syncPousserRider_(dispSs_(), id) }));
 }
 
+// Fiche -> Firestore pour un seul artiste : sert quand le rider n'a jamais été envoyé dans l'appli (fiche antérieure à la synchro).
+function burRiderImporter_(idArtiste) {
+  const id = importIdDoc_(idArtiste);
+  if (!id) return { ok: false, message: "Artiste inconnu." };
+  return dispAvecVerrou_(() => {
+    const ss = dispSs_();
+    const sheet = syncFicheDeArtiste_(ss, id);
+    if (!sheet) return { ok: false, message: "Fiche introuvable pour cet artiste." };
+    const r = syncSurRiders_(ss, sheet.getName());
+    return { ok: true, produits: r ? r.produits : 0 };
+  });
+}
+
 // ---------- Inventaire ----------
 
 function burCleProduit_(cat, nom) {

@@ -15,7 +15,7 @@ const Bureau = (() => {
 
   const S = {
     page: "", secours: false, groupe: null, artistes: null, todos: null, inventaire: null,
-    recherche: "", jourFiltre: "", fiche: null, ficheGroupe: null, rider: null, riderCharge: false, contact: null,
+    riderImporte: {}, recherche: "", jourFiltre: "", fiche: null, ficheGroupe: null, rider: null, riderCharge: false, contact: null,
     invFiltre: "", invCat: "", invArchives: false, invCourses: false, signales: null, comptes: null, erreur: ""
   };
 
@@ -296,7 +296,13 @@ const Bureau = (() => {
     if (!S.secours) {
       ecouteInventaireFiche(g);
       chargerListes();
-      ecoute(g, db => db.collection("riders").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.rider = docs[0] || null; S.riderCharge = true; majRider(); });
+      ecoute(g, db => db.collection("riders").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => {
+        S.rider = docs[0] || null;
+        S.riderCharge = true;
+        // Rider jamais envoyé dans l'appli : on le reprend une fois depuis la fiche Google Sheets.
+        if (!S.rider && S.fiche === id && !S.riderImporte[id]) importerRiderDepuisFiche(id);
+        majRider();
+      });
       if (aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("contacts").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.contact = docs[0] || {}; remplirContact(); });
     }
     dessiner();
@@ -335,6 +341,14 @@ const Bureau = (() => {
       s.value = m ? m[0] : "";
       if (m && orig && norm(orig) === norm(m[0])) s.dataset.orig = m[0]; // même valeur, majuscules près : pas de modification
     });
+  }
+
+  async function importerRiderDepuisFiche(id) {
+    S.riderImporte[id] = true;
+    const res = await appel("riderImporter", { idArtiste: id });
+    if (!res.ok) { S.riderImporte[id] = false; return; }
+    App.toast(res.produits ? res.produits + " produit(s) repris de la fiche Google Sheets" : "Rider vide dans la fiche");
+    // Firestore livre ensuite le rider tout seul (écoute en direct).
   }
 
   function fermerFiche() {

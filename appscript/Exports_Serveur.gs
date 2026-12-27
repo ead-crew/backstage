@@ -115,29 +115,42 @@ function expArriveeSurSite_(d, a, cle) {
 // le serveur ne fait que mettre en page, après avoir borné et nettoyé ce qu'il reçoit.
 function expCommande_(req) {
   const texte = (v, max) => String(v === undefined || v === null ? "" : v).slice(0, max);
+  // Colonnes : Catégorie, Produit, éventuelles colonnes de l'inventaire, Quantité (la dernière). Au plus 10 colonnes.
+  let entetes = (Array.isArray(req.entetes) ? req.entetes : []).slice(0, 10).map(h => texte(h, 40));
+  if (entetes.length < 3) entetes = ["Catégorie", "Produit", "Quantité"];
+  const n = entetes.length;
   const groupes = (Array.isArray(req.groupes) ? req.groupes : []).slice(0, 60).map(g => ({
     fournisseur: texte(g && g.fournisseur, 80) || "Sans fournisseur",
-    lignes: (g && Array.isArray(g.lignes) ? g.lignes : []).slice(0, 1000).map(l => [texte(l[0], 40), texte(l[1], 120), texte(l[2], 30)])
+    lignes: (g && Array.isArray(g.lignes) ? g.lignes : []).slice(0, 1000).map(l => {
+      const ligne = [];
+      for (let i = 0; i < n; i++) ligne.push(texte(l && l[i], i === 1 ? 120 : 60));
+      return ligne;
+    })
   })).filter(g => g.lignes.length);
   if (!groupes.length) return { ok: false, message: "Aucun produit à exporter." };
   const resume = texte(req.resume, 300);
-  return req.format === "sheet" ? expCommandeSheet_(groupes, resume) : expCommandeDoc_(groupes, resume);
+  return req.format === "sheet" ? expCommandeSheet_(groupes, resume, entetes) : expCommandeDoc_(groupes, resume, entetes);
 }
 
-function expCommandeDoc_(groupes, resume) {
+function expCommandeDoc_(groupes, resume, entetes) {
+  // Largeurs en points : le produit prend la place, la quantité reste étroite (page A4, environ 500 pt utiles).
+  const n = entetes.length;
+  const reste = 500 - 90 - 90;
+  const autres = Math.max(1, n - 3);
+  const largeurs = [90, Math.max(120, reste - autres * 70)].concat(new Array(autres).fill(Math.min(90, Math.floor(reste / (autres + 1)))), [70]).slice(0, n);
   return expCreerDoc_("Bon de commande " + DISP_CFG.NOM_FESTIVAL, corps => {
     groupes.forEach((g, i) => {
       if (i) corps.appendPageBreak();
       expTitre_(corps, i, "Bon de commande · " + g.fournisseur);
       expSousTitre_(corps, DISP_CFG.NOM_FESTIVAL + " · " + g.lignes.length + " produit(s) · " + resume + " · édité le " + expMaintenant_());
-      const table = expTable_(corps, ["Catégorie", "Produit", "Quantité"], g.lignes, [110, 290, 90]);
-      for (let r = 1; r < table.getNumRows(); r++) table.getCell(r, 2).editAsText().setBold(true);
+      const table = expTable_(corps, entetes, g.lignes, largeurs);
+      for (let r = 1; r < table.getNumRows(); r++) table.getCell(r, n - 1).editAsText().setBold(true);
     });
   });
 }
 
 // Un onglet « Tout » (avec le fournisseur en première colonne) puis un onglet par fournisseur.
-function expCommandeSheet_(groupes, resume) {
+function expCommandeSheet_(groupes, resume, entetes) {
   const complet = "Bon de commande " + DISP_CFG.NOM_FESTIVAL + " " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH'h'mm");
   const classeur = SpreadsheetApp.create(complet);
   const ecrire = (feuille, entetes, lignes) => {
@@ -149,7 +162,7 @@ function expCommandeSheet_(groupes, resume) {
   const tout = classeur.getSheets()[0].setName("Tout");
   const lignesTout = [];
   groupes.forEach(g => g.lignes.forEach(l => lignesTout.push([g.fournisseur].concat(l))));
-  ecrire(tout, ["Fournisseur", "Catégorie", "Produit", "Quantité"], lignesTout);
+  ecrire(tout, ["Fournisseur"].concat(entetes), lignesTout);
   tout.getRange(lignesTout.length + 3, 1).setValue(resume).setFontColor("#777777");
   const pris = { Tout: true };
   groupes.forEach((g, i) => {
@@ -157,7 +170,7 @@ function expCommandeSheet_(groupes, resume) {
     let nom = g.fournisseur.replace(/[\[\]:*?\/\\]/g, " ").trim().slice(0, 90) || "Fournisseur " + (i + 1);
     while (pris[nom]) nom = nom.slice(0, 85) + " (" + (i + 1) + ")";
     pris[nom] = true;
-    ecrire(classeur.insertSheet(nom), ["Catégorie", "Produit", "Quantité"], g.lignes);
+    ecrire(classeur.insertSheet(nom), entetes, g.lignes);
   });
   SpreadsheetApp.flush();
   DriveApp.getFileById(classeur.getId()).moveTo(expDossier_());

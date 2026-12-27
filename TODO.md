@@ -141,7 +141,8 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [LOT2] **Heures en 24 h** : `heureCourte` en `h23`, champs d'heure du dispatch en texte `HH:MM` (`data-h24`, formatage automatique) au lieu de `type="time"` (qui affiche AM/PM selon le téléphone).
 - [x] [LOT2] **Mode secours** : inventaire et todo indisponibles, artistes et riders en lecture seule (API), comptes inchangés.
 - [ ] [LOT2] **À tester** : création d'artiste sur la copie (modèle, listes déroulantes, récaps), renommage d'un produit présent dans plusieurs riders, deux personnes qui modifient le même rider en même temps (écriture du tableau entier : la dernière gagne), quota de lectures de l'inventaire complet (mesurer dans Moi).
-- [ ] [LOT2] Reste hors lot : « Accueil par rôle » détaillé (indicateurs de remplissage des riders), envoi du code par WhatsApp en un clic sans saisir le numéro (le numéro vient de `contacts` pour les artistes seulement).
+- [x] [LOT2] Envoi du code par WhatsApp (fait).
+- [x] [LOT2] **Accueil par rôle** : bloc « Riders » (président, création rider, admin) : nombre de riders remplis / vides / proches de la limite (≥ 45 lignes), avec accès direct à la fiche de l'artiste. Écoute de `riders` (une lecture par rider à l'ouverture de l'accueil, puis seulement les changements) : à mesurer dans Moi. Indisponible en mode secours.
 
 ## Lot 3 — exports (à compléter avant le gel)
 

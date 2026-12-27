@@ -205,7 +205,7 @@ const Bureau = (() => {
     S.page = S.cle = "";
     S.fiche = null;
     S.rider = S.contact = S.signales = S.comptes = null;
-    S.artistes = S.todos = S.inventaire = null;
+    S.artistes = S.todos = S.inventaire = S.riders = null;
     S.erreur = "";
   }
 
@@ -216,9 +216,12 @@ const Bureau = (() => {
     if (S.secours) { artistesDepuisApi(); dessiner(); return; }
     if (S.page === "accueil" || S.page === "artistes") ecoute(g, db => db.collection("artistes"), docs => { S.artistes = docs; majListe(); });
     if (S.page === "accueil" && aRole("creation-rider", "admin")) ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
+    // Indicateurs de remplissage des riders (accueil, rôles rider / admin / président) : une lecture par rider, puis seulement les changements.
+    if (S.page === "accueil" && aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("riders"), docs => { S.riders = docs; majListe(); });
     if (S.page === "inventaire") { chargerEntetes(); ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majListe(); }); }
     if (S.page === "todo") ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
     dessiner();
+    if (S.page === "artistes" && S.fichePrevue) { const id = S.fichePrevue; S.fichePrevue = ""; ouvrirFiche(id); }
   }
 
   // Mode secours : la liste des artistes vient de l'API (lecture seule).
@@ -270,8 +273,26 @@ const Bureau = (() => {
       ${S.secours ? `<div class="b-info">🆘 Mode secours : lecture seule, les compteurs viennent de l'API.</div>` : ""}
       <div class="b-tuiles">${t}</div>
       ${jours.length ? `<div class="titre-section">Artistes par jour</div><div class="b-puces">${jours.map(j => `<button data-b-aller="artistes" data-b-jour="${esc(j)}">${esc(j)} <b>${parJour[j]}</b></button>`).join("")}</div>` : ""}
+      ${htmlRidersAccueil(artistes)}
       ${aRole("creation-rider", "admin") && ouverts.length ? `<div class="titre-section">À faire</div><div class="bloc">${ouverts.slice(0, 5).map(x => `<div class="b-todo-ligne">☐ ${esc(x.texte)}</div>`).join("")}
         ${ouverts.length > 5 ? `<button class="bouton gris" data-b-aller="todo">Voir les ${ouverts.length} tâches</button>` : ""}</div>` : ""}`;
+  }
+
+  // Remplissage des riders : vides, en cours, proches de la limite de la fiche (45 à 51 lignes), pleins.
+  function htmlRidersAccueil(artistes) {
+    if (S.secours || !aRole("president", "creation-rider", "admin")) return "";
+    if (!S.riders) return `<div class="titre-section">Riders</div><div class="vide">Chargement…</div>`;
+    const nb = {};
+    S.riders.forEach(r => { nb[r.id] = Array.isArray(r.produits) ? r.produits.length : 0; });
+    const lignes = artistes.map(a => ({ a, n: nb[a.id] || 0 }));
+    const vides = lignes.filter(x => !x.n);
+    const proches = lignes.filter(x => x.n >= 45);
+    const encours = lignes.length - vides.length;
+    const chip = (x, txt) => `<button data-b-aller="artistes" data-b-fiche="${esc(x.a.id)}">${esc(x.a.nom)} <b>${txt}</b></button>`;
+    return `<div class="titre-section">Riders</div>
+      <div class="b-puces"><span>✅ ${encours} rempli(s) <b>/ ${lignes.length}</b></span><span>⚪ ${vides.length} vide(s)</span><span>⚠️ ${proches.length} proche(s) de la limite</span></div>
+      ${vides.length ? `<div class="b-info">Riders vides</div><div class="b-puces">${vides.slice(0, 12).map(x => chip(x, "0")).join("")}${vides.length > 12 ? `<span>… +${vides.length - 12}</span>` : ""}</div>` : ""}
+      ${proches.length ? `<div class="b-info">Proches de la limite (${LIMITE_LIGNES} lignes)</div><div class="b-puces">${proches.map(x => chip(x, x.n + "/" + LIMITE_LIGNES)).join("")}</div>` : ""}`;
   }
 
   // ---------- Artistes ----------
@@ -977,6 +998,7 @@ const Bureau = (() => {
     const d = t.dataset;
     if ("bAller" in d) {
       if ("bJour" in d) { S.jourFiltre = d.bJour; }
+      if ("bFiche" in d) S.fichePrevue = d.bFiche; // ouverte au démarrage de la page Artistes
       if (d.bAller === "dispatch" || d.bAller === "loges" || d.bAller === "moi" || PAGES.indexOf(d.bAller) !== -1) App.aller(d.bAller);
     } else if ("bOuvrir" in d) ouvrirFiche(d.bOuvrir);
     else if ("bRetour" in d) fermerFiche();

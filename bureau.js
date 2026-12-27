@@ -227,6 +227,10 @@ const Bureau = (() => {
     racine2.addEventListener("input", saisie);
     racine2.addEventListener("change", saisie);
     racine2.addEventListener("submit", e => { e.preventDefault(); soumettre(e.target); });
+    racine2.addEventListener("dblclick", e => {
+      const td = e.target.closest && e.target.closest("td[data-inv-col]");
+      if (td && S.page === "inventaire") modifierCellule(td);
+    });
     // « toggle » ne remonte pas : on l'écoute en capture pour garder les blocs repliés de la fiche (Rider, Runs) après un redessin.
     racine2.addEventListener("toggle", e => {
       const cle = e.target.dataset && e.target.dataset.replie;
@@ -290,7 +294,7 @@ const Bureau = (() => {
   function majListe() {
     if (S.page === "accueil") dessiner();
     else if (S.page === "artistes") { if (S.fiche && !ordi()) return; const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes(); else dessiner(); }
-    else if (S.page === "inventaire") { const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } else dessiner(); }
+    else if (S.page === "inventaire") { if (S.invEdition) return; /* cellule en cours de saisie : on ne redessine pas */ const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } else dessiner(); }
     else if (S.page === "todo") { const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeTodo(); else dessiner(); }
   }
 
@@ -852,8 +856,7 @@ const Bureau = (() => {
     if (S.secours) return indispoSecours();
     return `<div class="b-barre"><input id="b-inv-recherche" type="search" placeholder="Rechercher un produit…" value="${esc(S.invFiltre)}">
       <select id="b-inv-cat"><option value="">Toutes catégories</option>${CATS.map(c => `<option ${S.invCat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
-      <div class="b-puces"><button class="${S.invCourses ? "actif" : ""}" data-b-courses>🛒 Liste de courses</button>
-        <button class="${S.invArchives ? "actif" : ""}" data-b-archives>🗄️ Archivés</button>
+      <div class="b-puces"><button class="${S.invArchives ? "actif" : ""}" data-b-archives>🗄️ Archivés</button>
         <button data-b-signales>🔍 Produits hors inventaire</button><span id="b-inv-compte" class="b-info"></span></div>
       <div class="ligne"><button class="bouton" data-b-produit-modifier="">➕ Nouveau produit</button></div>
       <div id="b-signales"></div>
@@ -889,9 +892,8 @@ const Bureau = (() => {
     let cols = e.map((h, i) => i).filter(i => i === 0 || i === 3 || (e[i] && (S.inventaire || []).some(p => valeur(p, i))));
     if (!e.length) cols = [0, 3];
     const titre = i => i === 0 ? (e[0] || "Catégorie") : i === 3 ? (e[3] || "Produit") : e[i];
-    const lignes = liste.slice(0, MAX).map(p => `<tr class="${p.archive ? "archive" : ""}">${cols.map(i => `<td${i === 3 ? ` class="nom"` : ""}>${esc(valeur(p, i))}</td>`).join("")}
-      <td class="actions"><button class="b-icone ${p.courses ? "on" : ""}" data-b-courses-produit="${esc(p.id)}" title="Liste de courses" aria-label="Liste de courses">🛒</button>
-        <button class="b-icone" data-b-produit-modifier="${esc(p.id)}" title="Modifier" aria-label="Modifier">✏️</button>
+    const lignes = liste.slice(0, MAX).map(p => `<tr class="${p.archive ? "archive" : ""}">${cols.map(i => `<td${i === 3 ? ` class="nom"` : ""} data-inv-id="${esc(p.id)}" data-inv-col="${i}" title="Double-clic pour modifier">${esc(valeur(p, i))}</td>`).join("")}
+      <td class="actions"><button class="b-icone" data-b-produit-modifier="${esc(p.id)}" title="Modifier" aria-label="Modifier">✏️</button>
         <button class="b-icone" data-b-archiver="${esc(p.id)}" title="${p.archive ? "Restaurer" : "Archiver"}" aria-label="${p.archive ? "Restaurer" : "Archiver"}">${p.archive ? "♻️" : "🗄️"}</button></td></tr>`).join("");
     return `<div class="b-tableau"><table class="b-table"><thead><tr>${cols.map(i => `<th>${esc(titre(i))}</th>`).join("")}<th></th></tr></thead><tbody>${lignes}</tbody></table></div>` +
       (liste.length > MAX ? `<div class="b-info">${liste.length - MAX} produits de plus : affine la recherche.</div>` : "");
@@ -934,6 +936,49 @@ const Bureau = (() => {
       <div class="b-grille">${champs}</div>${listeF}
       <div class="ligne"><button class="bouton" type="submit">Enregistrer</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
       <div class="b-info">Écrit dans l'onglet _INVENTAIRE du classeur et dans l'app.${id ? " Si le nom change, il change aussi dans tous les riders." : ""}</div></form>`);
+  }
+
+  // Modification directe d'une case du tableau (double-clic) : Entrée ou clic ailleurs enregistre, Échap annule.
+  // Le produit est écrit comme avec le formulaire (onglet _INVENTAIRE + app) ; un nom changé est aussi changé dans les riders.
+  async function modifierCellule(td) {
+    if (S.invEdition || S.secours) return;
+    const p = (S.inventaire || []).find(x => x.id === td.dataset.invId);
+    const col = Number(td.dataset.invCol);
+    if (!p) return;
+    await chargerEntetes();
+    const n = (S.invEntetes || []).length;
+    if (!n || col >= n) return;
+    const v = (p.valeurs || []).slice();
+    for (let i = 0; i < n; i++) if (v[i] == null) v[i] = "";
+    v[0] = p.cat; v[3] = p.nom;
+    const avant = String(v[col] || "");
+    S.invEdition = true;
+    const champ = col === 0
+      ? `<select>${CATS.map(c => `<option ${c === avant ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`
+      : `<input value="${esc(avant)}">`;
+    td.innerHTML = champ;
+    td.classList.add("edition");
+    const c = td.firstElementChild;
+    c.focus();
+    if (c.select) c.select();
+    let fini = false;
+    const terminer = async valider => {
+      if (fini) return;
+      fini = true;
+      const apres = c.value.trim();
+      S.invEdition = false;
+      td.classList.remove("edition");
+      if (!valider || apres === avant.trim() || (col === 3 && !apres)) { td.textContent = avant; return; }
+      td.textContent = apres; // affichage tout de suite ; si l'enregistrement échoue, la liste revient à l'état réel
+      v[col] = apres;
+      const res = await appel("inventaireEnregistrer", { id: p.id, valeurs: v }, "Case enregistrée ✓");
+      if (!res.ok) { const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeInventaire(); }
+    };
+    c.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); terminer(true); }
+      else if (e.key === "Escape") { e.preventDefault(); terminer(false); }
+    });
+    c.addEventListener("blur", () => terminer(true));
   }
 
   async function enregistrerInventaire(f) {

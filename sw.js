@@ -1,7 +1,7 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v35";
+const CACHE = "ead-backstage-v36";
 // Fonds de carte déjà vus : cache à part (il survit aux mises à jour de l'appli), borné pour ne pas remplir le téléphone.
 const CACHE_TUILES = "ead-tuiles";
 const TUILES_MAX = 600;

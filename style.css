@@ -341,6 +341,9 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .b-table tbody tr:nth-child(even) { background: #fafbfc; }
 .b-table tbody tr:hover { background: #eef4ff; }
 .b-table td.nom { font-weight: 600; }
+.b-table td[data-inv-col] { cursor: cell; user-select: none; }
+.b-table td.edition { padding: 0; outline: 2px solid #1a73e8; outline-offset: -2px; background: #fff; user-select: auto; }
+.b-table td.edition input, .b-table td.edition select { border: 0; border-radius: 0; width: 100%; min-width: 140px; padding: 6px 10px; box-sizing: border-box; background: transparent; font: inherit; }
 .b-table tr.archive td { opacity: .6; }
 .b-table td.actions { white-space: nowrap; text-align: right; border-right: 0; }
 .b-icone { border: 0; background: none; cursor: pointer; font-size: 17px; padding: 4px 6px; opacity: .75; }

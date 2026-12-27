@@ -346,6 +346,7 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .b-table td.edition input, .b-table td.edition select { border: 0; border-radius: 0; width: 100%; min-width: 140px; padding: 6px 10px; box-sizing: border-box; background: transparent; font: inherit; }
 .b-table tr.archive td { opacity: .6; }
 .b-table td.actions { white-space: nowrap; text-align: right; border-right: 0; }
+.b-titre-filtre { font-size: 12.5px; color: #656d76; margin: 8px 0 2px; }
 .b-icone { border: 0; background: none; cursor: pointer; font-size: 17px; padding: 4px 6px; opacity: .75; }
 .b-icone.on { opacity: 1; background: #dafbe1; border-radius: 8px; }
 .b-copie { margin-top: 12px; }

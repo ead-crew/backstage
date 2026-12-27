@@ -4,7 +4,7 @@
  * Les artistes et les comptes s'écrivent côté Apps Script (fiche Google Sheets + Firestore, ou onglet _Comptes App). */
 const Bureau = (() => {
   const esc = s => App.esc(s);
-  const PAGES = ["accueil", "artistes", "inventaire", "todo", "comptes"];
+  const PAGES = ["accueil", "artistes", "inventaire", "todo", "comptes", "commande"];
   const CATS = ["CATERING", "DRINK", "REPAS", "MATÉRIEL", "FOURNITURE", "LOGE", "HOTEL"];
   const LIMITE_LIGNES = 51; // lignes 17 à 67 de la fiche
   const ROLES = { president: "Président", "creation-rider": "Création rider", admin: "Admin", "dispatch-run": "Dispatch", loges: "Loges", cuisine: "Cuisine", runner: "Runner", media: "Média" };
@@ -17,7 +17,8 @@ const Bureau = (() => {
     page: "", secours: false, groupe: null, artistes: null, todos: null, inventaire: null,
     riderImporte: {}, recherche: "", jourFiltre: "", fiche: null, ficheGroupe: null, rider: null, riderCharge: false, contact: null,
     invFiltre: "", invCat: "", invArchives: false, invCourses: false, signales: null, comptes: null, erreur: "",
-    replies: {} // blocs de la fiche artiste repliés par l'utilisateur (« rider », « runs »)
+    replies: {}, // blocs de la fiche artiste repliés par l'utilisateur (« rider », « runs »)
+    cmd: { fournisseurs: [], jour: "", cats: [], artistes: [] } // filtres du bon de commande (liste vide = tout)
   };
 
   // ---------- Outils ----------
@@ -253,7 +254,7 @@ const Bureau = (() => {
   function demarrer() {
     const g = S.groupe;
     if (S.page === "comptes") { chargerComptes(); return; }
-    if (S.secours && (S.page === "inventaire" || S.page === "todo")) { dessiner(); return; }
+    if (S.secours && (S.page === "inventaire" || S.page === "todo" || S.page === "commande")) { dessiner(); return; }
     if (S.secours) { artistesDepuisApi(); dessiner(); return; }
     if (S.page === "accueil" || S.page === "artistes") ecoute(g, db => db.collection("artistes"), docs => { S.artistes = docs; majListe(); });
     if (S.page === "accueil" && aRole("creation-rider", "admin")) ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
@@ -261,6 +262,13 @@ const Bureau = (() => {
     if (S.page === "accueil" && aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("riders"), docs => { S.riders = docs; majListe(); });
     if (S.page === "inventaire") { chargerEntetes(); ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majListe(); }); }
     if (S.page === "todo") ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
+    if (S.page === "commande") {
+      // Bon de commande : artistes (jour de show), riders (produits demandés) et inventaire (fournisseur de chaque produit).
+      chargerEntetes().then(() => { if (S.page === "commande") majListe(); });
+      ecoute(g, db => db.collection("artistes"), docs => { S.artistes = docs; majListe(); });
+      ecoute(g, db => db.collection("riders"), docs => { S.riders = docs; majListe(); });
+      ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majListe(); });
+    }
     dessiner();
     if (S.page === "artistes" && S.fichePrevue) { const id = S.fichePrevue; S.fichePrevue = ""; ouvrirFiche(id); }
   }
@@ -287,6 +295,7 @@ const Bureau = (() => {
     else if (S.page === "inventaire") corps.innerHTML = htmlInventaire();
     else if (S.page === "todo") corps.innerHTML = htmlTodo();
     else if (S.page === "comptes") corps.innerHTML = htmlComptes();
+    else if (S.page === "commande") corps.innerHTML = htmlCommande();
     if (S.page === "artistes" && S.fiche) majRider();
   }
 
@@ -296,6 +305,7 @@ const Bureau = (() => {
     else if (S.page === "artistes") { if (S.fiche && !ordi()) return; const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes(); else dessiner(); }
     else if (S.page === "inventaire") { if (S.invEdition) return; /* cellule en cours de saisie : on ne redessine pas */ const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } else dessiner(); }
     else if (S.page === "todo") { const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeTodo(); else dessiner(); }
+    else if (S.page === "commande") dessiner();
   }
 
   // Vue ordinateur : écran large (même seuil que style.css). Un changement de taille redessine la page Artistes.
@@ -1042,6 +1052,145 @@ const Bureau = (() => {
     App.toast(liste.length + " produit(s) ajouté(s) à l'inventaire");
   }
 
+  // ---------- Bon de commande ----------
+  // Produits des riders regroupés par fournisseur (colonne « Fournisseur » de _INVENTAIRE), quantités additionnées.
+  // Filtres : fournisseur, jour de show, catégorie, artiste (liste vide = tout). Sortie : écran, copie, Google Doc / PDF, Google Sheet.
+
+  const SANS_FOURNISSEUR = "Sans fournisseur";
+
+  function fournisseursConnus() {
+    const i = (S.invEntetes || []).findIndex(h => norm(h).indexOf("fournisseur") !== -1);
+    const idx = {}, noms = new Set();
+    if (i !== -1) (S.inventaire || []).forEach(p => {
+      const f = String((p.valeurs || [])[i] || "").trim();
+      if (f) { idx[cleProduit(p.cat, p.nom)] = f; noms.add(f); }
+    });
+    return { idx, noms: [...noms].sort((a, b) => a.localeCompare(b)), colonne: i };
+  }
+
+  function calculerCommande() {
+    const f = S.cmd;
+    const { idx } = fournisseursConnus();
+    const artistes = {};
+    (S.artistes || []).forEach(a => { artistes[a.id] = a; });
+    const lignes = {};
+    let nbRiders = 0;
+    (S.riders || []).forEach(r => {
+      const a = artistes[r.id];
+      if (f.artistes.length && !(a && f.artistes.indexOf(a.id) !== -1)) return;
+      if (f.jour && !(a && norm(a.jourShow).indexOf(norm(f.jour)) !== -1)) return;
+      nbRiders++;
+      (r.produits || []).forEach(p => {
+        if (!p.produit) return;
+        if (f.cats.length && f.cats.indexOf(p.cat) === -1) return;
+        const four = idx[cleProduit(p.cat, p.produit)] || SANS_FOURNISSEUR;
+        if (f.fournisseurs.length && f.fournisseurs.indexOf(four) === -1) return;
+        const l = lignes[four + "|" + cleProduit(p.cat, p.produit)] = lignes[four + "|" + cleProduit(p.cat, p.produit)] ||
+          { four, cat: p.cat, produit: p.produit, total: 0, sans: 0, artistes: [] };
+        const n = parseFloat(String(p.qte == null ? "" : p.qte).replace(",", "."));
+        if (isNaN(n)) l.sans++; else l.total += n;
+        const nom = a ? a.nom : r.id;
+        if (l.artistes.indexOf(nom) === -1) l.artistes.push(nom);
+      });
+    });
+    const groupes = {};
+    Object.keys(lignes).forEach(k => { const l = lignes[k]; (groupes[l.four] = groupes[l.four] || []).push(l); });
+    const liste = Object.keys(groupes)
+      // « Sans fournisseur » en dernier : c'est ce qu'il reste à rattacher.
+      .sort((a, b) => (a === SANS_FOURNISSEUR) - (b === SANS_FOURNISSEUR) || a.localeCompare(b))
+      .map(four => ({ fournisseur: four,
+        lignes: groupes[four].sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.produit.localeCompare(b.produit)) }));
+    return { groupes: liste, nbRiders };
+  }
+
+  function texteQte(l) {
+    const fmt = n => String(Math.round(n * 100) / 100).replace(".", ",");
+    if (l.sans && !l.total) return "à préciser";
+    return fmt(l.total) + (l.sans ? " + ?" : "");
+  }
+
+  function resumeFiltres() {
+    const f = S.cmd;
+    return [f.fournisseurs.length ? "Fournisseur : " + f.fournisseurs.join(", ") : "", f.jour ? "Jour : " + f.jour : "",
+      f.cats.length ? "Catégories : " + f.cats.join(", ") : "",
+      f.artistes.length ? "Artistes : " + f.artistes.map(id => ((S.artistes || []).find(a => a.id === id) || {}).nom || id).join(", ") : ""]
+      .filter(Boolean).join(" · ") || "Tous les produits, tous les artistes";
+  }
+
+  function htmlCommande() {
+    const retour = `<div class="l-tete"><button class="l-retour" data-b-aller="exports">‹</button><div><h2>🧾 Bon de commande</h2><div class="info">Produits des riders à commander, par fournisseur</div></div></div>`;
+    if (S.secours) return retour + indispoSecours();
+    if (!S.riders || !S.artistes || !S.inventaire) return retour + `<div class="vide">Chargement des riders…</div>`;
+    const f = S.cmd;
+    const { noms, colonne } = fournisseursConnus();
+    const choix = noms.concat([SANS_FOURNISSEUR]);
+    const jours = [...new Set(S.artistes.map(a => String(a.jourShow || "").trim()).filter(Boolean))].sort((a, b) => ordreJour(a) - ordreJour(b));
+    const puce = (attr, valeur, actif, libelle) => `<button class="${actif ? "actif" : ""}" ${attr}="${esc(valeur)}">${esc(libelle || valeur)}</button>`;
+    const artistesTries = S.artistes.slice().sort((a, b) => String(a.nom).localeCompare(String(b.nom)));
+    const { groupes, nbRiders } = calculerCommande();
+    const nbLignes = groupes.reduce((n, g) => n + g.lignes.length, 0);
+    const horsInv = groupes.find(g => g.fournisseur === SANS_FOURNISSEUR);
+    const alerteColonne = colonne === -1 && S.invEntetes
+      ? `<div class="b-erreur">⚠️ Aucune colonne « Fournisseur » dans l'onglet _INVENTAIRE : tous les produits sont « ${SANS_FOURNISSEUR} ».</div>` : "";
+
+    const filtres = `<div class="bloc"><b>Filtres</b>
+      <div class="b-info">Rien de sélectionné = tout. Les produits d'un même nom sont additionnés entre les artistes.</div>
+      <div class="b-titre-filtre">Fournisseur</div><div class="b-puces">${choix.map(n => puce("data-b-cmd-four", n, f.fournisseurs.indexOf(n) !== -1)).join("")}</div>
+      <div class="b-titre-filtre">Catégorie</div><div class="b-puces">${CATS.map(c => puce("data-b-cmd-cat", c, f.cats.indexOf(c) !== -1)).join("")}</div>
+      <div class="b-grille"><label>Jour de show<select id="b-cmd-jour"><option value="">Tous</option>${jours.map(j => `<option ${j === f.jour ? "selected" : ""}>${esc(j)}</option>`).join("")}</select></label></div>
+      <details class="b-details" data-replie="cmdArt" ${S.replies.cmdArt === false ? "open" : ""}><summary>Artistes ${f.artistes.length ? "(" + f.artistes.length + " choisi" + (f.artistes.length > 1 ? "s" : "") + ")" : "(tous)"}</summary>
+        <div class="b-chips">${artistesTries.map(a => `<label class="b-check"><input type="checkbox" data-b-cmd-art="${esc(a.id)}" ${f.artistes.indexOf(a.id) !== -1 ? "checked" : ""}> ${esc(a.nom)}</label>`).join("")}</div></details>
+      <div class="ligne"><button class="bouton gris" data-b-cmd-reset>Tout réinitialiser</button></div></div>`;
+
+    const blocs = groupes.map((g, i) => `<div class="bloc"><div class="b-bloc-titre"><b>${esc(g.fournisseur)}${g.fournisseur === SANS_FOURNISSEUR ? " ⚠️" : ""}</b>
+        <span class="b-info">${g.lignes.length} produit(s)</span><button class="bouton gris" data-b-cmd-copier="${i}">📋 Copier</button></div>
+      <div class="b-tableau"><table class="b-table"><thead><tr><th>Catégorie</th><th>Produit</th><th>Quantité</th></tr></thead><tbody>${g.lignes.map(l =>
+        `<tr title="${esc(l.artistes.join(", "))}"><td>${esc(l.cat)}</td><td class="nom">${esc(l.produit)}</td><td>${esc(texteQte(l))}</td></tr>`).join("")}</tbody></table></div></div>`).join("");
+
+    const exports = nbLignes ? `<div class="bloc"><b>Exporter ce bon</b>
+      <div class="b-info">Un Google Doc + PDF (une page par fournisseur) ou un Google Sheet (un onglet « Tout » et un onglet par fournisseur), dans le dossier « Exports » du Drive.</div>
+      <div class="ligne"><button class="bouton" data-b-cmd-export="doc">📄 PDF / Google Doc</button><button class="bouton gris" data-b-cmd-export="sheet">📊 Google Sheet</button></div>
+      <div id="b-cmd-sortie">${S.cmd.sortie || ""}</div></div>` : "";
+
+    return retour + alerteColonne + filtres +
+      `<div class="b-info">${nbLignes} ligne(s) · ${groupes.length} fournisseur(s) · ${nbRiders} rider(s) pris en compte${horsInv ? " · " + horsInv.lignes.length + " produit(s) sans fournisseur" : ""}</div>` +
+      (blocs || `<div class="vide">Aucun produit pour ces filtres.</div>`) + exports;
+  }
+
+  function groupesPourExport() {
+    return calculerCommande().groupes.map(g => ({ fournisseur: g.fournisseur, lignes: g.lignes.map(l => [l.cat, l.produit, texteQte(l)]) }));
+  }
+
+  function copierCommande(i) {
+    const g = calculerCommande().groupes[Number(i)];
+    if (!g) return;
+    const texte = "Bon de commande · " + g.fournisseur + "\n" + g.lignes.map(l => "- " + l.produit + " : " + texteQte(l)).join("\n");
+    (navigator.clipboard ? navigator.clipboard.writeText(texte) : Promise.reject()).then(() => App.toast("Copié 📋"), () => {
+      const z = document.createElement("textarea");
+      z.value = texte; document.body.appendChild(z); z.select(); document.execCommand("copy"); z.remove(); App.toast("Copié 📋");
+    });
+  }
+
+  async function exporterCommande(format, bouton) {
+    const groupes = groupesPourExport();
+    if (!groupes.length) return;
+    bouton.disabled = true;
+    S.cmd.sortie = `<div class="b-info">⏳ Création du document (quelques secondes)…</div>`;
+    const z = $b("#b-cmd-sortie"); if (z) z.innerHTML = S.cmd.sortie;
+    const res = await appel("exportCommande", { format, groupes, resume: resumeFiltres() });
+    bouton.disabled = false;
+    S.cmd.sortie = res.ok
+      ? `<b>${esc(res.nom)}</b><div class="ligne">${res.pdf ? `<a class="bouton" href="${esc(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>` : ""}
+          <a class="bouton gris" href="${esc(res.doc || res.sheet)}" target="_blank" rel="noopener">${res.sheet ? "📊 Ouvrir le Google Sheet" : "✏️ Google Doc"}</a></div>`
+      : `<div class="b-info">⚠️ ${esc(res.message || "Échec")}</div>`;
+    const z2 = $b("#b-cmd-sortie"); if (z2) z2.innerHTML = S.cmd.sortie;
+  }
+
+  function basculer(liste, valeur) {
+    const i = liste.indexOf(valeur);
+    if (i === -1) liste.push(valeur); else liste.splice(i, 1);
+  }
+
   // ---------- Todo ----------
 
   function htmlTodo() {
@@ -1152,9 +1301,14 @@ const Bureau = (() => {
   // ---------- Événements ----------
 
   function clic(e) {
-    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-run-edit],[data-b-run-suppr],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-immat-ajout],[data-b-immat-suppr]");
+    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-run-edit],[data-b-run-suppr],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-immat-ajout],[data-b-immat-suppr],[data-b-cmd-four],[data-b-cmd-cat],[data-b-cmd-reset],[data-b-cmd-copier],[data-b-cmd-export]");
     if (!t) return;
     const d = t.dataset;
+    if ("bCmdFour" in d) { basculer(S.cmd.fournisseurs, d.bCmdFour); dessiner(); return; }
+    if ("bCmdCat" in d) { basculer(S.cmd.cats, d.bCmdCat); dessiner(); return; }
+    if ("bCmdReset" in d) { S.cmd = { fournisseurs: [], jour: "", cats: [], artistes: [], sortie: S.cmd.sortie }; dessiner(); return; }
+    if ("bCmdCopier" in d) { copierCommande(d.bCmdCopier); return; }
+    if ("bCmdExport" in d) { exporterCommande(d.bCmdExport, t); return; }
     if ("bImmatAjout" in d) {
       const z = document.getElementById("b-immat-lignes");
       z.insertAdjacentHTML("beforeend", htmlLigneImmat({ plaque: "", type: "" }));
@@ -1208,6 +1362,8 @@ const Bureau = (() => {
       S.recherche = el.value;
       const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes();
     } else if (el.id === "b-inv-recherche") { S.invFiltre = el.value; const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } }
+    else if (el.id === "b-cmd-jour") { S.cmd.jour = el.value; dessiner(); }
+    else if (el.dataset && el.dataset.bCmdArt !== undefined) { if (e.type !== "change") return; basculer(S.cmd.artistes, el.dataset.bCmdArt); dessiner(); }
     else if (el.id === "b-inv-cat") { S.invCat = el.value; const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } }
     else if (el.form && el.form.id === "b-form-ajout" && el.name === "cat") majDatalist(el.value);
     else if (el.form && el.form.id === "b-form-ajout" && el.name === "produit") {

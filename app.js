@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.27-y";
+const VERSION = "2026.12.27-z";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -26,6 +26,8 @@ const ONGLETS = [
   { cle: "loges", roles: ["loges", "cuisine", "president", "creation-rider", "dispatch-run", "admin"], icone: "🎪", nom: "Loges" },
   { cle: "media", roles: ["media", "admin"], icone: "📸", nom: "Arrivées" },
   { cle: "exports", roles: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"], icone: "🖨️", nom: "Exports" },
+  // Bon de commande : ouvert depuis la page Exports (pas d'onglet à lui), page de bureau.js.
+  { cle: "commande", roles: ["creation-rider", "admin"], icone: "🧾", nom: "Bon de commande", masque: true },
   { cle: "timeline", roles: null, icone: "🎶", nom: "Timeline" },
   { cle: "carte", roles: null, icone: "🗺️", nom: "Carte" },
   { cle: "moi", roles: null, icone: "👤", nom: "Moi" }
@@ -424,8 +426,9 @@ function lancer() {
 }
 
 function dessinerOnglets() {
-  $("#onglets").innerHTML = ongletsVisibles().map(o =>
-    `<button data-onglet="${o.cle}" class="${o.cle === A.onglet ? "actif" : ""}"><b>${o.icone}</b>${esc(o.nom)}</button>`).join("");
+  // L'onglet Exports reste allumé quand on est dans le bon de commande (ouvert depuis Exports).
+  $("#onglets").innerHTML = ongletsVisibles().filter(o => !o.masque).map(o =>
+    `<button data-onglet="${o.cle}" class="${o.cle === A.onglet || (o.cle === "exports" && A.onglet === "commande") ? "actif" : ""}"><b>${o.icone}</b>${esc(o.nom)}</button>`).join("");
 }
 
 function rendre() {
@@ -1065,6 +1068,7 @@ function rendreExports() {
     ${carte("📋 Feuilles de route (FDR)", "Document bilingue FR/EN : horaires, runs, hôtel, repas, invités, contacts.", `<button class="bouton" data-export="exportFdr" data-portee="1">Générer les FDR</button>`)}
     ${carte("📦 Riders papier", "Produits par catégorie, matériel compris, avec case à cocher.", `<button class="bouton" data-export="exportRiders" data-portee="1">Générer les riders</button>`)}
     ${carte("🍽️ Repas par jour", "Une page par jour, régimes et allergies en rouge.", `<button class="bouton" data-export="exportRepas">Repas</button>`)}
+    ${ongletsVisibles().some(o => o.cle === "commande") ? carte("🧾 Bon de commande", "Produits des riders à commander, par fournisseur : filtres, copie, Google Doc / PDF ou Google Sheet.", `<button class="bouton" data-onglet="commande">Ouvrir le bon de commande</button>`) : ""}
     ${carte("🚗 Plaques d'immatriculation", "Véhicules des artistes et des runners, une page par jour.", `<button class="bouton" data-export="exportImmat">Plaques</button>`)}
     <div class="bloc moi" id="mExports"><div class="info">Un Google Doc et un PDF sont créés dans le dossier « Exports » du Drive.</div></div>`;
   $("#x-sheet").onchange = e => localStorage.setItem("ead_exp_sheet", e.target.value);

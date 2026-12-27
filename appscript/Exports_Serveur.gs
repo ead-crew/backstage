@@ -107,6 +107,64 @@ function expArriveeSurSite_(d, a, cle) {
 }
 
 // ==========================================
+// BON DE COMMANDE (produits des riders, par fournisseur)
+// ==========================================
+
+// req : { format: "doc" | "sheet", resume, groupes: [{ fournisseur, lignes: [[catégorie, produit, quantité], ...] }] }
+// Les groupes sont calculés par l'appli (page Bon de commande, bureau.js) d'après les riders et l'inventaire dans Firestore :
+// le serveur ne fait que mettre en page, après avoir borné et nettoyé ce qu'il reçoit.
+function expCommande_(req) {
+  const texte = (v, max) => String(v === undefined || v === null ? "" : v).slice(0, max);
+  const groupes = (Array.isArray(req.groupes) ? req.groupes : []).slice(0, 60).map(g => ({
+    fournisseur: texte(g && g.fournisseur, 80) || "Sans fournisseur",
+    lignes: (g && Array.isArray(g.lignes) ? g.lignes : []).slice(0, 1000).map(l => [texte(l[0], 40), texte(l[1], 120), texte(l[2], 30)])
+  })).filter(g => g.lignes.length);
+  if (!groupes.length) return { ok: false, message: "Aucun produit à exporter." };
+  const resume = texte(req.resume, 300);
+  return req.format === "sheet" ? expCommandeSheet_(groupes, resume) : expCommandeDoc_(groupes, resume);
+}
+
+function expCommandeDoc_(groupes, resume) {
+  return expCreerDoc_("Bon de commande " + DISP_CFG.NOM_FESTIVAL, corps => {
+    groupes.forEach((g, i) => {
+      if (i) corps.appendPageBreak();
+      expTitre_(corps, i, "Bon de commande · " + g.fournisseur);
+      expSousTitre_(corps, DISP_CFG.NOM_FESTIVAL + " · " + g.lignes.length + " produit(s) · " + resume + " · édité le " + expMaintenant_());
+      const table = expTable_(corps, ["Catégorie", "Produit", "Quantité"], g.lignes, [110, 290, 90]);
+      for (let r = 1; r < table.getNumRows(); r++) table.getCell(r, 2).editAsText().setBold(true);
+    });
+  });
+}
+
+// Un onglet « Tout » (avec le fournisseur en première colonne) puis un onglet par fournisseur.
+function expCommandeSheet_(groupes, resume) {
+  const complet = "Bon de commande " + DISP_CFG.NOM_FESTIVAL + " " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH'h'mm");
+  const classeur = SpreadsheetApp.create(complet);
+  const ecrire = (feuille, entetes, lignes) => {
+    feuille.getRange(1, 1, 1, entetes.length).setValues([entetes]).setFontWeight("bold").setBackground("#e0e0e0");
+    if (lignes.length) feuille.getRange(2, 1, lignes.length, entetes.length).setValues(lignes);
+    feuille.setFrozenRows(1);
+    feuille.autoResizeColumns(1, entetes.length);
+  };
+  const tout = classeur.getSheets()[0].setName("Tout");
+  const lignesTout = [];
+  groupes.forEach(g => g.lignes.forEach(l => lignesTout.push([g.fournisseur].concat(l))));
+  ecrire(tout, ["Fournisseur", "Catégorie", "Produit", "Quantité"], lignesTout);
+  tout.getRange(lignesTout.length + 3, 1).setValue(resume).setFontColor("#777777");
+  const pris = { Tout: true };
+  groupes.forEach((g, i) => {
+    // Nom d'onglet : sans caractères interdits, 90 caractères au plus, unique.
+    let nom = g.fournisseur.replace(/[\[\]:*?\/\\]/g, " ").trim().slice(0, 90) || "Fournisseur " + (i + 1);
+    while (pris[nom]) nom = nom.slice(0, 85) + " (" + (i + 1) + ")";
+    pris[nom] = true;
+    ecrire(classeur.insertSheet(nom), ["Catégorie", "Produit", "Quantité"], g.lignes);
+  });
+  SpreadsheetApp.flush();
+  DriveApp.getFileById(classeur.getId()).moveTo(expDossier_());
+  return { ok: true, nom: complet, sheet: classeur.getUrl() };
+}
+
+// ==========================================
 // TEXTE DES RUNS D'UN ARTISTE
 // ==========================================
 

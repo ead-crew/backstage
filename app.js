@@ -16,7 +16,7 @@ const $ = s => document.querySelector(s);
 
 const BUREAU_PREPA = ["president", "creation-rider", "admin"];
 const ONGLETS = [
-  { cle: "accueil", roles: BUREAU_PREPA, icone: "🏠", nom: "Accueil" },
+  { cle: "accueil", roles: [...BUREAU_PREPA, "dispatch-run"], icone: "🏠", nom: "Accueil" },
   { cle: "artistes", roles: BUREAU_PREPA, icone: "🎤", nom: "Artistes" },
   { cle: "inventaire", roles: ["creation-rider", "admin"], icone: "📦", nom: "Inventaire" },
   { cle: "todo", roles: ["creation-rider", "admin"], icone: "📝", nom: "Todo" },
@@ -397,11 +397,12 @@ function ongletsVisibles() {
 
 function lancer() {
   $("#racine").innerHTML = `
-    <div class="entete"><span class="titre">🚐 EAD Backstage</span><span id="etat" class="etat">…</span>
+    <div class="entete"><span class="titre">🚐 EAD Backstage</span>
+      <nav class="onglets" id="onglets"></nav>
+      <span id="etat" class="etat">…</span>
       <button class="recharger" data-recharger="1" title="Recharger l'appli" aria-label="Recharger l'appli">⟳</button></div>
     <div id="secours"></div>
-    <main id="vue"></main>
-    <nav class="onglets" id="onglets"></nav>`;
+    <main id="vue"></main>`;
   const visibles = ongletsVisibles();
   if (!visibles.some(o => o.cle === A.onglet)) A.onglet = visibles[0].cle;
   dessinerOnglets();

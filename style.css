@@ -325,3 +325,35 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .drapeau { height: 14px; vertical-align: -1px; margin-left: 4px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
 .b-langues > span { font-size: 12.5px; color: #656d76; }
 .b-chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0; }
+
+/* ---------- Vue ordinateur (écran >= 1024 px) : barre d'onglets en haut, contenu large. Le téléphone garde la barre du bas. ---------- */
+.b-stats, .b-split-vide { display: none; }
+@media (min-width: 1024px) {
+  .entete { padding: 8px 24px; gap: 20px; }
+  .entete .titre { white-space: nowrap; }
+  .entete .onglets { position: static; flex: 1; max-width: none; transform: none; border: 0; border-radius: 0; background: transparent;
+    padding: 0; gap: 4px; overflow: visible; }
+  .entete .onglets button { flex: none; display: flex; flex-direction: row; align-items: center; gap: 7px; padding: 8px 14px;
+    border-radius: 8px; font-size: 14px; color: #c9d1d9; }
+  .entete .onglets button b { font-size: 16px; }
+  .entete .onglets button:hover { background: rgba(255,255,255,.1); }
+  .entete .onglets button.actif { background: #2f6fed; color: #fff; }
+  .entete .etat { margin-left: 0; }
+  #vue { max-width: 1480px; margin: 0 auto; padding: 22px 28px 48px; }
+  #toast { bottom: 24px; }
+  /* Accueil : cartes d'indicateurs et tuiles plus larges */
+  .b-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .b-stat { border: 0; background: #fff; border-radius: 14px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); text-align: left; cursor: pointer;
+    display: grid; gap: 4px; font: inherit; color: inherit; }
+  .b-stat:hover { box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  .b-stat b { font-size: 32px; line-height: 1.1; color: #2f6fed; }
+  .b-stat span { color: #656d76; font-size: 13.5px; }
+  .b-tuiles { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  /* Artistes : liste à gauche, fiche à droite, chacune défile séparément */
+  .b-split { display: grid; grid-template-columns: 360px 1fr; gap: 22px; align-items: start; }
+  .b-gauche { position: sticky; top: 70px; }
+  .b-gauche .b-liste { max-height: calc(100vh - 230px); overflow-y: auto; padding-right: 4px; }
+  .b-droite { min-width: 0; }
+  .b-droite [data-b-retour].l-retour { display: none; }
+  .b-artiste.sel { outline: 2px solid #2f6fed; background: #f4f8ff; }
+}

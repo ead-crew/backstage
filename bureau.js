@@ -235,6 +235,13 @@ const Bureau = (() => {
     if (!corps) return;
     signaler(S.erreur);
     if (S.page === "accueil") corps.innerHTML = htmlAccueil();
+    else if (S.page === "artistes" && ordi()) {
+      // Vue ordinateur : liste à gauche, fiche à droite (la liste garde sa position de défilement).
+      const l = $b("#b-liste"), defil = l ? l.scrollTop : 0;
+      corps.innerHTML = `<div class="b-split"><div class="b-gauche" id="b-gauche">${htmlArtistes()}</div>
+        <div class="b-droite">${S.fiche ? htmlFiche() : `<div class="vide">Choisis un artiste dans la liste pour voir son rider et ses runs.</div>`}</div></div>`;
+      const l2 = $b("#b-liste"); if (l2) l2.scrollTop = defil;
+    }
     else if (S.page === "artistes") corps.innerHTML = S.fiche ? htmlFiche() : htmlArtistes();
     else if (S.page === "inventaire") corps.innerHTML = htmlInventaire();
     else if (S.page === "todo") corps.innerHTML = htmlTodo();
@@ -245,10 +252,16 @@ const Bureau = (() => {
   // Mise à jour d'une écoute : redessine seulement la zone qui change (les formulaires gardent leur saisie).
   function majListe() {
     if (S.page === "accueil") dessiner();
-    else if (S.page === "artistes") { if (S.fiche) return; const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes(); else dessiner(); }
+    else if (S.page === "artistes") { if (S.fiche && !ordi()) return; const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes(); else dessiner(); }
     else if (S.page === "inventaire") { const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } else dessiner(); }
     else if (S.page === "todo") { const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeTodo(); else dessiner(); }
   }
+
+  // Vue ordinateur : écran large (même seuil que style.css). Un changement de taille redessine la page Artistes.
+  const MQ_ORDI = window.matchMedia("(min-width: 1024px)");
+  function ordi() { return MQ_ORDI.matches; }
+  const onChangementVue = () => { if (S.page === "artistes" || S.page === "accueil") dessiner(); };
+  if (MQ_ORDI.addEventListener) MQ_ORDI.addEventListener("change", onChangementVue); else MQ_ORDI.addListener(onChangementVue);
 
   function indispoSecours() {
     return `<div class="vide">🆘 Mode secours : cette page est indisponible (elle utilise Firestore).<br>Elle revient dès le retour à la normale.</div>`;
@@ -261,7 +274,7 @@ const Bureau = (() => {
     const tuile = (page, icone, titre, detail) => `<button class="b-tuile" data-b-aller="${page}"><b>${icone}</b><span>${esc(titre)}</span>${detail ? `<small>${esc(detail)}</small>` : ""}</button>`;
     const artistes = S.artistes || [];
     const ouverts = (S.todos || []).filter(t => !t.fait);
-    let t = tuile("artistes", "🎤", "Artistes et riders", S.artistes ? artistes.length + " artiste(s)" : "…");
+    let t = aRole("president", "creation-rider", "admin") ? tuile("artistes", "🎤", "Artistes et riders", S.artistes ? artistes.length + " artiste(s)" : "…") : "";
     if (aRole("creation-rider", "admin")) t += tuile("inventaire", "📦", "Inventaire", "catalogue des produits") + tuile("todo", "📝", "Todo", S.todos ? ouverts.length + " à faire" : "…");
     if (aRole("admin")) t += tuile("comptes", "🔑", "Comptes", "rôles et codes");
     if (aRole("admin", "dispatch-run")) t += tuile("dispatch", "🗂️", "Dispatch", "runs du jour");
@@ -271,11 +284,31 @@ const Bureau = (() => {
     const jours = Object.keys(parJour).sort((a, b) => ordreJour(a) - ordreJour(b));
     return `<h2 class="b-titre">Bonjour ${esc(String(moi.nom).split(" ")[0])} 👋</h2>
       ${S.secours ? `<div class="b-info">🆘 Mode secours : lecture seule, les compteurs viennent de l'API.</div>` : ""}
+      ${htmlIndicateursOrdi(artistes, ouverts)}
       <div class="b-tuiles">${t}</div>
-      ${jours.length ? `<div class="titre-section">Artistes par jour</div><div class="b-puces">${jours.map(j => `<button data-b-aller="artistes" data-b-jour="${esc(j)}">${esc(j)} <b>${parJour[j]}</b></button>`).join("")}</div>` : ""}
+      ${jours.length && aRole("president", "creation-rider", "admin") ? `<div class="titre-section">Artistes par jour</div><div class="b-puces">${jours.map(j => `<button data-b-aller="artistes" data-b-jour="${esc(j)}">${esc(j)} <b>${parJour[j]}</b></button>`).join("")}</div>` : ""}
       ${htmlRidersAccueil(artistes)}
       ${aRole("creation-rider", "admin") && ouverts.length ? `<div class="titre-section">À faire</div><div class="bloc">${ouverts.slice(0, 5).map(x => `<div class="b-todo-ligne">☐ ${esc(x.texte)}</div>`).join("")}
         ${ouverts.length > 5 ? `<button class="bouton gris" data-b-aller="todo">Voir les ${ouverts.length} tâches</button>` : ""}</div>` : ""}`;
+  }
+
+  // Cartes d'indicateurs du tableau de bord (visibles seulement sur ordinateur, voir style.css).
+  function htmlIndicateursOrdi(artistes, ouverts) {
+    const carte = (page, valeur, libelle) => `<button class="b-stat" data-b-aller="${page}"><b>${esc(valeur)}</b><span>${esc(libelle)}</span></button>`;
+    let c = aRole("president", "creation-rider", "admin") ? carte("artistes", S.artistes ? artistes.length : "…", "artistes") : "";
+    if (S.riders && !S.secours && aRole("president", "creation-rider", "admin")) {
+      const rempli = {};
+      S.riders.forEach(r => { if (Array.isArray(r.produits) && r.produits.length) rempli[r.id] = true; });
+      const n = artistes.filter(a => rempli[a.id]).length;
+      c += carte("artistes", n + " / " + artistes.length, "riders remplis");
+    }
+    if (aRole("creation-rider", "admin")) c += carte("todo", S.todos ? ouverts.length : "…", "todo à faire");
+    const d = App.donnees();
+    if (d && d.runs && aRole("admin", "dispatch-run")) {
+      const auj = d.runs.filter(r => r.statut !== "Run annulé").length;
+      c += carte("dispatch", auj, "runs");
+    }
+    return `<div class="b-stats">${c}</div>`;
   }
 
   // Remplissage des riders : vides, en cours, proches de la limite de la fiche (45 à 51 lignes), pleins.
@@ -316,7 +349,7 @@ const Bureau = (() => {
     if (!S.artistes) return `<div class="vide">Chargement…</div>`;
     const liste = artistesFiltres();
     if (!liste.length) return `<div class="vide">Aucun artiste.</div>`;
-    return liste.map(a => `<button class="b-artiste" data-b-ouvrir="${esc(a.id)}"><span class="l-avatar petit">${esc(initiales(a.nom))}</span>
+    return liste.map(a => `<button class="b-artiste${S.fiche === a.id ? " sel" : ""}" data-b-ouvrir="${esc(a.id)}"><span class="l-avatar petit">${esc(initiales(a.nom))}</span>
       <span class="b-a-texte"><b>${esc(a.nom)} ${drapeau(a.pays)}</b><small>${esc([a.jourShow, a.stage, a.show].filter(Boolean).join(" · "))}</small></span></button>`).join("");
   }
 
@@ -1003,7 +1036,11 @@ const Bureau = (() => {
     } else if ("bOuvrir" in d) ouvrirFiche(d.bOuvrir);
     else if ("bRetour" in d) fermerFiche();
     else if ("bNouvelArtiste" in d) ouvrirNouvelArtiste();
-    else if ("bJour" in d) { S.jourFiltre = d.bJour; dessiner(); }
+    else if ("bJour" in d) {
+      S.jourFiltre = d.bJour;
+      const g = $b("#b-gauche");
+      if (g && S.page === "artistes") g.innerHTML = htmlArtistes(); else dessiner();
+    }
     else if ("bCat" in d) { const z = document.getElementById("b-rider"); z.dataset.cat = d.bCat; majRider(); }
     else if ("bQte" in d) changerQte(d.bId, Number(d.bQte));
     else if ("bEditer" in d) modalProduit(d.bEditer);

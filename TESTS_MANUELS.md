@@ -84,3 +84,21 @@ Ordinateur, classeur 2026 (copie de test).
 - [ ] Loges : « Loge prête » horodaté, visible par un autre compte.
 - [ ] Media (compte sans autre rôle) : artistes arrivés / en route / sans run, aucun téléphone ni contact nulle part.
 - [ ] Règles Firestore : `npm test` (runner : statutAuto / statutAvant autorisés, autre champ refusé) et `npm run test:terrain`.
+
+## Lot 5 : notifications (à faire sur téléphones réels, Android et iPhone)
+- [ ] Boutons du run : seulement « 🚗 Départ » et « ✅ Terminé » ; le statut courant est écrit ; lien discret « Artiste OK » à la main visible seulement en « En Route ».
+- [ ] « Départ » : sort le runner de la pause, démarre son service s'il était hors service, passe le run « En Route » et ouvre le mode conduite (même après un « Quitter » précédent).
+- [ ] « Artiste OK » passe seul en quittant le pick-up (appli ouverte) ; aucune notification n'est envoyée pour « En Route » ni « Artiste OK ».
+- [ ] Notifications avant l'heure de début (réglage admin, écran Moi) : aucune notification automatique ne part, seul « Tester » fonctionne. Après l'heure : elles partent.
+- [ ] Admin : changer l'heure de début des notifications dans l'écran Moi ; le message affiche la nouvelle heure.
+- [ ] « J'arrive » : absent à plus de 3 km du festival ; apparaît à moins de 3 km pour un run « Artiste OK » vers le festival.
+- [ ] Alerte à 1 km : part toute seule, une seule fois par run, vers loges, cuisine, media, dispatch-run et admin (pas au conducteur) ; le bouton se grise avec « Notification d'arrivée envoyée ».
+- [ ] Bouton « J'arrive » (GPS coupé) : une alerte part ; un second appui, ou un autre téléphone, ne renvoie rien et le bouton est grisé.
+- [ ] Secours sans GPS, appli fermée : « arrivée estimée vers HH:MM » part environ 10 min avant l'heure estimée si rien n'a alerté.
+- [ ] « Terminé » vers le festival sans alerte préalable : une seule notification « est arrivé ». « Terminé » ailleurs : aucune notification.
+- [ ] Runner : notification à l'attribution, à la modification et à l'annulation d'un run ; rappel entre 17 et 12 min avant le pick-up.
+- [ ] Run annulé : le runner concerné et l'admin sont prévenus.
+- [ ] Dispatch : plus aucune notification de changement de statut.
+- [ ] Rôles cuisine et media : notifications activées sur leur téléphone, ils reçoivent l'alerte d'arrivée.
+- [ ] iPhone : notifications seulement si l'appli est installée sur l'écran d'accueil (iOS 16.4 ou plus).
+- [ ] Admin : « Partager dans le groupe » ouvre WhatsApp avec le message prérempli (prochains runs et lien de l'appli).

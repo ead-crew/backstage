@@ -68,21 +68,38 @@ const Bureau = (() => {
   function htmlLangues(valeur) {
     const choisies = jetonsLangue(valeur);
     const base = listeFiche("langue").length ? listeFiche("langue") : LANGUES;
-    const options = base.slice();
-    choisies.forEach(c => { if (!options.some(o => norm(o) === norm(c))) options.push(c); });
-    return `<div class="large b-langues" id="b-langues"><span>Langue(s)</span><div class="b-chips">${options.map(o =>
-      `<label class="b-check"><input type="checkbox" data-b-langue value="${esc(o)}" ${choisies.some(c => norm(c) === norm(o)) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div>
+    const autres = choisies.filter(c => !base.some(o => norm(o) === norm(c)));
+    return `<div class="large b-langues" id="b-langues"><span>Langue(s)</span><div class="b-chips">${base.map(o =>
+      `<label class="b-check"><input type="checkbox" data-b-langue value="${esc(o)}" ${choisies.some(c => norm(c) === norm(o)) ? "checked" : ""}> ${esc(o)}</label>`).join("")}
+      <label class="b-check"><input type="checkbox" data-b-langue-autre ${autres.length ? "checked" : ""}> Autre</label></div>
+      <input type="text" id="b-langue-autre" placeholder="Autre(s) langue(s), séparées par une virgule" value="${esc(autres.join(", "))}" ${autres.length ? "" : "hidden"}>
       <input type="hidden" name="langue" value="${esc(valeur)}" data-orig="${esc(valeur)}"></div>`;
+  }
+  function recalculerLangues() {
+    const z = document.getElementById("b-langues");
+    if (!z) return;
+    const liste = [...z.querySelectorAll("[data-b-langue]:checked")].map(c => c.value);
+    const autre = z.querySelector("[data-b-langue-autre]");
+    const champ = document.getElementById("b-langue-autre");
+    champ.hidden = !autre.checked;
+    if (autre.checked) jetonsLangue(champ.value).forEach(x => liste.push(x));
+    z.querySelector("[name=langue]").value = liste.join(", ");
   }
   function majLangues() {
     const z = document.getElementById("b-langues");
-    const h = z && z.querySelector("[name=langue]");
     if (!z) return;
+    const h = z.querySelector("[name=langue]");
     const orig = h.dataset.orig;
     const nouveau = document.createElement("div");
     nouveau.innerHTML = htmlLangues(h.value);
-    z.querySelector(".b-chips").innerHTML = nouveau.querySelector(".b-chips").innerHTML;
-    h.dataset.orig = orig;
+    z.innerHTML = nouveau.firstElementChild.innerHTML;
+    z.querySelector("[name=langue]").dataset.orig = orig;
+  }
+  // Drapeau automatique d'après la première langue.
+  function paysDeLangue(langues) {
+    const t = { francais: "FR", anglais: "GB", espagnol: "ES", allemand: "DE", italien: "IT", portugais: "PT", neerlandais: "NL" };
+    const p = jetonsLangue(langues)[0];
+    return (p && t[norm(p)]) || "";
   }
   async function chargerListes() {
     if (S.listes) return;
@@ -379,7 +396,6 @@ const Bureau = (() => {
     return `<form id="b-form-artiste" data-b-artiste="${nouveau ? "" : esc(a.id)}">
       <div class="b-grille">
         ${champ("nom", "Nom", a.nom || "")}
-        ${champ("pays", "Pays (pour le drapeau)", a.pays ? (PAYS.find(p => p.indexOf(a.pays) === 0) || a.pays) : "", { liste: "b-pays" })}
         ${htmlLangues(a.langue || "")}
         ${champ("jourShow", "Jour du show", a.jourShow || "", { select: optsJours() })}
         ${champ("stage", "Scène", a.stage || "", { select: optionsListe(nomsScenes()) })}
@@ -398,7 +414,6 @@ const Bureau = (() => {
         ${champ("comLoges", "Commentaires loges / cuisine", a.comLoges || "", { zone: true })}
         ${champ("autres", "Autres commentaires (allergies : à écrire aussi dans le rider)", a.autres || "", { zone: true })}
       </div>
-      <datalist id="b-pays">${PAYS.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
       <div class="ligne"><button class="bouton" type="submit">${nouveau ? "Créer l'artiste et sa fiche" : "Enregistrer les infos"}</button>
         ${nouveau ? `<button class="bouton gris" type="button" data-b-retour>Annuler</button>` : ""}</div>
       <div class="b-info">${nouveau ? "La fiche Google Sheets est créée à partir de l'onglet modèle." : "Enregistré dans la fiche Google Sheets et dans l'app."}</div>
@@ -671,10 +686,14 @@ const Bureau = (() => {
     [...f.elements].forEach(el => {
       if (!el.name) return;
       let v = el.value.trim();
-      if (el.name === "pays") v = codePays(v);
-      const orig = el.name === "pays" ? codePays(el.dataset.orig) : el.dataset.orig;
-      if (!id || v !== String(orig == null ? "" : orig).trim()) champs[el.name] = v;
+      if (!id || v !== String(el.dataset.orig == null ? "" : el.dataset.orig).trim()) champs[el.name] = v;
     });
+    // Drapeau automatique d'après la première langue (sans écraser un pays déjà connu).
+    const ex = id ? (S.artistes || []).find(x => x.id === id) : null;
+    if (champs.langue && !(ex && ex.pays)) {
+      const p = paysDeLangue(champs.langue);
+      if (p) champs.pays = p;
+    }
     if (!id && !champs.nom) { App.toast("Indique le nom de l'artiste.", true); return; }
     for (const k of ["showDebut", "showFin", "soundDebut", "soundFin", "getIn", "installation", "backstage"]) {
       if (champs[k] && !H24.test(champs[k])) { App.toast("Heure au format 24 h (14:30) : " + k, true); return; }
@@ -761,10 +780,14 @@ const Bureau = (() => {
       const val = v[i] || "";
       const libelle = h || "Colonne " + (i + 1);
       if (i === 0) return `<label>${esc(libelle || "Catégorie")}<select name="c0" required><option value=""></option>${CATS.map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>`;
+      if (norm(h).indexOf("fournisseur") !== -1) return `<label>${esc(libelle)}<input name="c${i}" value="${esc(val)}" list="b-fournisseurs" autocomplete="off" placeholder="Choisir ou écrire un nouveau"></label>`;
       return `<label>${esc(libelle)}${i === 3 ? " *" : ""}<input name="c${i}" value="${esc(val)}" ${i === 3 ? "required" : ""}></label>`;
     }).join("");
+    const iF = e.findIndex(h => norm(h).indexOf("fournisseur") !== -1);
+    const fournisseurs = iF === -1 ? [] : [...new Set((S.inventaire || []).map(x => String((x.valeurs || [])[iF] || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const listeF = `<datalist id="b-fournisseurs">${fournisseurs.map(x => `<option value="${esc(x)}">`).join("")}</datalist>`;
     ouvrirModal(`<form id="b-form-inv" data-b-id="${esc(id || "")}"><h3>${id ? "Modifier le produit" : "Nouveau produit"}</h3>
-      <div class="b-grille">${champs}</div>
+      <div class="b-grille">${champs}</div>${listeF}
       <div class="ligne"><button class="bouton" type="submit">Enregistrer</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
       <div class="b-info">Écrit dans l'onglet _INVENTAIRE du classeur et dans l'app.${id ? " Si le nom change, il change aussi dans tous les riders." : ""}</div></form>`);
   }
@@ -969,10 +992,8 @@ const Bureau = (() => {
 
   function saisie(e) {
     const el = e.target;
-    if (el.dataset && el.dataset.bLangue !== undefined) {
-      const z = document.getElementById("b-langues");
-      z.querySelector("[name=langue]").value = [...z.querySelectorAll("[data-b-langue]:checked")].map(c => c.value).join(", ");
-    } else if (el.id === "b-recherche") {
+    if ((el.dataset && (el.dataset.bLangue !== undefined || el.dataset.bLangueAutre !== undefined)) || el.id === "b-langue-autre") recalculerLangues();
+    else if (el.id === "b-recherche") {
       S.recherche = el.value;
       const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes();
     } else if (el.id === "b-inv-recherche") { S.invFiltre = el.value; const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } }

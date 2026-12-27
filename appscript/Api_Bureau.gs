@@ -160,21 +160,123 @@ function burCleProduit_(cat, nom) {
   return apiNormaliser_(cat) + "|" + apiNormaliser_(nom);
 }
 
-// Remplit le catalogue depuis les listes déroulantes du classeur. Ne recrée pas un produit déjà présent.
+// Onglet _INVENTAIRE du classeur : colonne A = catégorie, colonne D = nom du produit, les autres colonnes sont libres
+// (fournisseur, prix…, voir la ligne d'en-tête). Chaque produit garde toutes ses colonnes dans « valeurs » (même ordre).
+const BUR_INV = { COL_CAT: 0, COL_NOM: 3 };
+
+function burInventaireFeuille_() {
+  const sheet = dispSs_().getSheetByName(CONFIG.SHEET_INVENTAIRE);
+  if (!sheet || sheet.getLastRow() < 1) return { sheet: sheet, entetes: [], lignes: [] };
+  const v = sheet.getDataRange().getDisplayValues();
+  return {
+    sheet: sheet,
+    entetes: v[0].map(h => String(h).replace(/\s+/g, " ").trim()),
+    lignes: v.slice(1).map((r, i) => ({ row: i + 2, valeurs: r.map(x => String(x).trim()) }))
+  };
+}
+
+function burCatInventaire_(brut) {
+  return logCategorie_(brut) || String(brut || "").trim().toUpperCase();
+}
+
+// Colonnes de l'inventaire (pour le formulaire de l'appli).
+function burInventaireEntetes_() {
+  const f = burInventaireFeuille_();
+  if (!f.sheet) return { ok: false, message: "Onglet « " + CONFIG.SHEET_INVENTAIRE + " » introuvable dans le classeur." };
+  return { ok: true, entetes: f.entetes };
+}
+
+// Copie l'onglet _INVENTAIRE dans Firestore (toutes les colonnes), puis ajoute les produits des listes déroulantes
+// qui n'y sont pas. Un produit déjà présent est mis à jour (les réglages « archivé » et « courses » sont gardés).
 function burInventaireImporter_() {
-  const listes = logReferentiels_(dispSs_()).produits || {};
-  const presents = {};
-  burListerDocs_("inventaire").forEach(d => (presents[burCleProduit_(d.champs.cat, d.champs.nom)] = true));
+  const feuille = burInventaireFeuille_();
+  const nbCol = Math.max(feuille.entetes.length, 4);
+  const existants = {};
+  burListerDocs_("inventaire").forEach(d => (existants[burCleProduit_(d.champs.cat, d.champs.nom)] = d));
+  const vus = {};
   const ecritures = [];
+  let ajoutes = 0, maj = 0;
+  const ecrire = (cat, nom, valeurs) => {
+    const cle = burCleProduit_(cat, nom);
+    if (vus[cle]) return;
+    vus[cle] = true;
+    const ex = existants[cle];
+    if (ex) { ecritures.push({ chemin: "inventaire/" + encodeURIComponent(ex.id), champs: { nom: nom, cat: cat, valeurs: valeurs } }); maj++; return; }
+    ecritures.push({
+      chemin: "inventaire/" + Utilities.getUuid().replace(/-/g, ""),
+      champs: { nom: nom, cat: cat, valeurs: valeurs, archive: false, courses: false, creeLe: new Date() }
+    });
+    ajoutes++;
+  };
+  feuille.lignes.forEach(l => {
+    const nom = l.valeurs[BUR_INV.COL_NOM];
+    const cat = burCatInventaire_(l.valeurs[BUR_INV.COL_CAT]);
+    if (nom && cat) ecrire(cat, nom, l.valeurs);
+  });
+  const listes = logReferentiels_(dispSs_()).produits || {};
   Object.keys(listes).forEach(cat => listes[cat].forEach(nom => {
-    if (presents[burCleProduit_(cat, nom)]) return;
-    presents[burCleProduit_(cat, nom)] = true;
-    ecritures.push({ chemin: "inventaire/" + Utilities.getUuid().replace(/-/g, ""), champs: { nom: nom, cat: cat, archive: false, courses: false, creeLe: new Date() } });
+    const valeurs = new Array(nbCol).fill("");
+    valeurs[BUR_INV.COL_CAT] = cat;
+    valeurs[BUR_INV.COL_NOM] = nom;
+    ecrire(cat, nom, valeurs);
   }));
   for (let i = 0; i < ecritures.length; i += 200) {
     if (!syncEcrireLot_(ecritures.slice(i, i + 200))) throw new Error("Firestore a refusé l'import du catalogue.");
   }
-  return { ok: true, ajoutes: ecritures.length };
+  return { ok: true, ajoutes: ajoutes, misAJour: maj };
+}
+
+// p : { id?, valeurs[] } (une valeur par colonne de _INVENTAIRE). Écrit la ligne dans l'onglet (seules les cellules
+// modifiées sont touchées : les formules des autres colonnes restent) et dans Firestore ; renomme aussi dans les riders.
+function burInventaireEnregistrer_(p) {
+  const brut = Array.isArray(p.valeurs) ? p.valeurs : [];
+  const valeurs = brut.map(x => burTexte_(x, 200));
+  const nom = (valeurs[BUR_INV.COL_NOM] || "").replace(/\s+/g, " ");
+  const cat = burCatInventaire_(valeurs[BUR_INV.COL_CAT]);
+  if (!nom) return { ok: false, message: "Indique le nom du produit." };
+  if (!logCategorie_(cat)) return { ok: false, message: "Choisis une catégorie." };
+  valeurs[BUR_INV.COL_NOM] = nom;
+  valeurs[BUR_INV.COL_CAT] = cat;
+  const id = importIdDoc_(p.id);
+  return dispAvecVerrou_(() => {
+    const feuille = burInventaireFeuille_();
+    if (!feuille.sheet) return { ok: false, message: "Onglet « " + CONFIG.SHEET_INVENTAIRE + " » introuvable dans le classeur." };
+    const nbCol = Math.max(feuille.entetes.length, 4);
+    while (valeurs.length < nbCol) valeurs.push("");
+    valeurs.length = nbCol;
+    const cle = burCleProduit_(cat, nom);
+    const docs = burListerDocs_("inventaire");
+    if (docs.some(d => d.id !== id && burCleProduit_(d.champs.cat, d.champs.nom) === cle)) {
+      return { ok: false, message: "Un produit « " + nom + " » existe déjà dans " + cat + "." };
+    }
+    let ancien = null;
+    if (id) {
+      const lu = syncLireDoc_("inventaire/" + encodeURIComponent(id));
+      if (!lu) return { ok: false, message: "Produit introuvable dans l'inventaire." };
+      ancien = lu.champs;
+      if (ancien.nom !== nom && ancien.cat === cat) {
+        const r = burInventaireRenommer_({ id: id, nom: nom });
+        if (!r.ok) return r;
+      }
+    }
+    // Ligne de l'onglet : retrouvée par l'ancien couple catégorie + nom (les lignes peuvent avoir bougé).
+    const cleAncienne = ancien ? burCleProduit_(ancien.cat, ancien.nom) : "";
+    const ligne = ancien ? feuille.lignes.find(l => burCleProduit_(burCatInventaire_(l.valeurs[BUR_INV.COL_CAT]), l.valeurs[BUR_INV.COL_NOM]) === cleAncienne) : null;
+    if (ligne) {
+      valeurs.forEach((v, c) => { if (v !== (ligne.valeurs[c] || "")) feuille.sheet.getRange(ligne.row, c + 1).setValue(v); });
+    } else {
+      const row = Math.max(feuille.sheet.getLastRow(), 1) + 1;
+      valeurs.forEach((v, c) => { if (v !== "") feuille.sheet.getRange(row, c + 1).setValue(v); });
+    }
+    const champs = { nom: nom, cat: cat, valeurs: valeurs };
+    let docId = id;
+    if (!id) {
+      docId = Utilities.getUuid().replace(/-/g, "");
+      Object.assign(champs, { archive: false, courses: false, creeLe: new Date() });
+    }
+    if (!syncEcrireLot_([{ chemin: "inventaire/" + encodeURIComponent(docId), champs: champs }])) throw new Error("Firestore a refusé l'écriture.");
+    return { ok: true, id: docId };
+  });
 }
 
 // p : { id (produit du catalogue), nom (nouveau nom) }. Les riders concernés sont réécrits puis reportés dans les fiches.

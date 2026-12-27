@@ -29,9 +29,28 @@ const Bureau = (() => {
   const aRole = (...r) => App.aRole(...r);
   const secours = () => App.secoursActif();
 
+  // Image de drapeau (les emojis de drapeau ne s'affichent pas sous Windows). Hors ligne : le code du pays s'affiche à la place.
   function drapeau(code) {
     const c = String(code || "").toUpperCase();
-    return /^[A-Z]{2}$/.test(c) && c !== "FR" ? String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0))) : "";
+    if (!/^[A-Z]{2}$/.test(c)) return "";
+    return `<img class="drapeau" src="https://flagcdn.com/24x18/${c.toLowerCase()}.png" alt="${c}" title="${c}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${c}'))">`;
+  }
+
+  // Noms des produits connus pour une catégorie : inventaire (non archivé) + listes déroulantes des riders loges.
+  function nomsCat(cat) {
+    const d = App.donnees();
+    const menus = ((d && d.loges && d.loges.produits) || {})[cat] || [];
+    const inv = (S.inventaire || []).filter(p => !p.archive && p.cat === cat).map(p => p.nom);
+    return [...new Set(inv.concat(menus))].sort((a, b) => a.localeCompare(b));
+  }
+  function nomsHotels() {
+    const d = App.donnees();
+    return [...new Set(nomsCat("HOTEL").concat(Object.keys((d && d.loges && d.loges.hotels) || {})))].sort((a, b) => a.localeCompare(b));
+  }
+  function optionsListe(noms, valeur) {
+    const l = noms.slice();
+    if (valeur && l.indexOf(valeur) === -1) l.push(valeur);
+    return [["", "—"]].concat(l.map(n => [n, n]));
   }
   function codePays(texte) {
     const m = String(texte || "").trim().match(/^([A-Za-z]{2})\b/);
@@ -134,7 +153,7 @@ const Bureau = (() => {
     if (S.secours) { artistesDepuisApi(); dessiner(); return; }
     if (S.page === "accueil" || S.page === "artistes") ecoute(g, db => db.collection("artistes"), docs => { S.artistes = docs; majListe(); });
     if (S.page === "accueil" && aRole("creation-rider", "admin")) ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
-    if (S.page === "inventaire") ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majListe(); });
+    if (S.page === "inventaire") { chargerEntetes(); ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majListe(); }); }
     if (S.page === "todo") ecoute(g, db => db.collection("todos"), docs => { S.todos = docs; majListe(); });
     dessiner();
   }
@@ -182,7 +201,7 @@ const Bureau = (() => {
     if (aRole("admin", "dispatch-run")) t += tuile("dispatch", "🗂️", "Dispatch", "runs du jour");
     t += tuile("loges", "🎪", "Loges", "préparation et arrivées") + tuile("moi", "📄", "Exports et réglages", "repas, immatriculations");
     const parJour = {};
-    artistes.forEach(a => { const j = a.jourShow || "sans jour"; parJour[j] = (parJour[j] || 0) + 1; });
+    artistes.forEach(a => { const j = norm(a.jourShow) || "sans jour"; parJour[j] = (parJour[j] || 0) + 1; });
     const jours = Object.keys(parJour).sort((a, b) => ordreJour(a) - ordreJour(b));
     return `<h2 class="b-titre">Bonjour ${esc(String(moi.nom).split(" ")[0])} 👋</h2>
       ${S.secours ? `<div class="b-info">🆘 Mode secours : lecture seule, les compteurs viennent de l'API.</div>` : ""}
@@ -196,7 +215,7 @@ const Bureau = (() => {
 
   function htmlArtistes() {
     const peutCreer = aRole("president", "creation-rider", "admin") && !S.secours;
-    const jours = [...new Set((S.artistes || []).map(a => a.jourShow || "").filter(Boolean))].sort((a, b) => ordreJour(a) - ordreJour(b));
+    const jours = [...new Set((S.artistes || []).map(a => norm(a.jourShow)).filter(Boolean))].sort((a, b) => ordreJour(a) - ordreJour(b));
     return `<div class="b-barre"><input id="b-recherche" type="search" placeholder="Rechercher un artiste…" value="${esc(S.recherche)}">
       ${peutCreer ? `<button class="bouton" data-b-nouvel-artiste>➕ Nouvel artiste</button>` : ""}</div>
       <div class="b-puces"><button class="${S.jourFiltre ? "" : "actif"}" data-b-jour="">Tous</button>${jours.map(j => `<button class="${S.jourFiltre === j ? "actif" : ""}" data-b-jour="${esc(j)}">${esc(j)}</button>`).join("")}</div>
@@ -205,7 +224,7 @@ const Bureau = (() => {
 
   function artistesFiltres() {
     const r = norm(S.recherche);
-    return (S.artistes || []).filter(a => (!S.jourFiltre || a.jourShow === S.jourFiltre) && (!r || norm(a.nom).indexOf(r) !== -1 || norm(a.stage).indexOf(r) !== -1))
+    return (S.artistes || []).filter(a => (!S.jourFiltre || norm(a.jourShow) === S.jourFiltre) && (!r || norm(a.nom).indexOf(r) !== -1 || norm(a.stage).indexOf(r) !== -1))
       .sort((a, b) => ordreJour(a.jourShow) - ordreJour(b.jourShow) || String(a.nom).localeCompare(String(b.nom)));
   }
 
@@ -231,12 +250,38 @@ const Bureau = (() => {
     arreter(S.ficheGroupe);
     const g = S.ficheGroupe = G();
     if (!S.secours) {
+      ecouteInventaireFiche(g);
       ecoute(g, db => db.collection("riders").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.rider = docs[0] || null; S.riderCharge = true; majRider(); });
       if (aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("contacts").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.contact = docs[0] || {}; remplirContact(); });
-      if (!S.inventaire) ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majRider(); });
     }
     dessiner();
     window.scrollTo(0, 0);
+  }
+
+  // L'inventaire alimente les listes de produits du rider et les listes loge / hôtel du formulaire artiste.
+  function ecouteInventaireFiche(g) {
+    ecoute(g, db => db.collection("inventaire"), docs => { S.inventaire = docs; majRider(); majSelectsArtiste(); });
+  }
+
+  function ouvrirNouvelArtiste() {
+    S.fiche = "nouveau";
+    arreter(S.ficheGroupe);
+    const g = S.ficheGroupe = G();
+    if (!S.secours) ecouteInventaireFiche(g);
+    dessiner();
+    window.scrollTo(0, 0);
+  }
+
+  // Quand l'inventaire arrive après le formulaire : remplit les listes loge et hôtel sans perdre le choix en cours.
+  function majSelectsArtiste() {
+    [["loge", () => nomsCat("LOGE")], ["hotel", nomsHotels]].forEach(([nom, noms]) => {
+      const s = document.querySelector(`#b-form-artiste [name="${nom}"]`);
+      if (!s) return;
+      const v = s.value;
+      const orig = s.dataset.orig || "";
+      s.innerHTML = optionsListe(noms(), orig || v).map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");
+      s.value = v;
+    });
   }
 
   function fermerFiche() {
@@ -250,7 +295,10 @@ const Bureau = (() => {
     const o = options || {};
     const attr = o.h24 ? ` data-h24 inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"` : "";
     // Valeur ancienne hors liste (« Vendredi ») : gardée comme option, sinon l'enregistrement l'effacerait.
-    if (o.select && valeur && !o.select.some(x => x[0] === valeur)) o.select = o.select.concat([[valeur, valeur]]);
+    if (o.select && valeur) {
+      const proche = o.select.find(x => x[0] === valeur) || (o.jour && o.select.find(x => x[0] && norm(x[0]) === norm(valeur)));
+      if (proche) valeur = proche[0]; else o.select = o.select.concat([[valeur, valeur]]);
+    }
     if (o.select) return `<label>${esc(libelle)}<select name="${nom}" data-orig="${esc(valeur)}">${o.select.map(x => `<option value="${esc(x[0])}" ${x[0] === valeur ? "selected" : ""}>${esc(x[1])}</option>`).join("")}</select></label>`;
     if (o.zone) return `<label class="large">${esc(libelle)}<textarea name="${nom}" rows="2" data-orig="${esc(valeur)}">${esc(valeur)}</textarea></label>`;
     return `<label>${esc(libelle)}<input name="${nom}" value="${esc(valeur)}" data-orig="${esc(valeur)}"${attr}${o.liste ? ` list="${o.liste}"` : ""}></label>`;
@@ -261,16 +309,16 @@ const Bureau = (() => {
     const [sd, sf] = dec(a.show);
     const [cd, cf] = dec(a.soundcheck);
     const d = App.donnees();
-    const jours = [["", "—"]].concat(((d && d.jours) || []).map(j => [j.cle, j.cle]));
+    const jours = [["", "—"], ["vendredi", "vendredi"], ["samedi", "samedi"]];
     const stages = [...new Set((S.artistes || []).map(x => x.stage).filter(Boolean))];
     return `<form id="b-form-artiste" data-b-artiste="${nouveau ? "" : esc(a.id)}">
       <div class="b-grille">
         ${champ("nom", "Nom", a.nom || "")}
         ${champ("pays", "Pays (pour le drapeau)", a.pays ? (PAYS.find(p => p.indexOf(a.pays) === 0) || a.pays) : "", { liste: "b-pays" })}
         ${champ("langue", "Langue", a.langue || "")}
-        ${champ("jourShow", "Jour du show", a.jourShow || "", { select: jours })}
+        ${champ("jourShow", "Jour du show", a.jourShow || "", { select: jours, jour: true })}
         ${champ("stage", "Scène", a.stage || "", { liste: "b-scenes" })}
-        ${champ("loge", "Loge", a.loge || "")}
+        ${champ("loge", "Loge (liste de l'inventaire)", a.loge || "", { select: optionsListe(nomsCat("LOGE"), a.loge) })}
         ${champ("showDebut", "Show : début", sd, { h24: true })}
         ${champ("showFin", "Show : fin", sf, { h24: true })}
         ${champ("soundDebut", "Soundcheck : début", cd, { h24: true })}
@@ -278,7 +326,7 @@ const Bureau = (() => {
         ${champ("getIn", "Get-in", a.getIn || "", { h24: true })}
         ${champ("installation", "Installation", a.installation || "", { h24: true })}
         ${champ("backstage", "Backstage", a.backstage || "", { h24: true })}
-        ${champ("hotel", "Hôtel", a.hotel || "")}
+        ${champ("hotel", "Hôtel (liste de l'inventaire)", a.hotel || "", { select: optionsListe(nomsHotels(), a.hotel) })}
         ${champ("vehicule", "Véhicule", a.vehicule || "")}
         ${aRole("president", "creation-rider", "admin") ? `<span id="b-contacts" class="b-contacts">${champ("tel", "Téléphone (WhatsApp)", "")}${champ("infosContact", "Autres contacts / emails", "")}</span>` : ""}
         ${champ("comRuns", "Commentaires runs", a.comRuns || "", { zone: true })}
@@ -332,6 +380,8 @@ const Bureau = (() => {
     if (!S.inventaire) return null;
     const idx = {};
     S.inventaire.forEach(p => { if (!p.archive) idx[cleProduit(p.cat, p.nom)] = true; });
+    // Les listes déroulantes des riders loges comptent aussi comme « connues ».
+    CATS.forEach(c => nomsCat(c).forEach(n => (idx[cleProduit(c, n)] = true)));
     return idx;
   }
 
@@ -397,7 +447,8 @@ const Bureau = (() => {
     if (!dl) return;
     const f = document.getElementById("b-form-ajout");
     const c = cat || (f && f.cat.value);
-    dl.innerHTML = (S.inventaire || []).filter(p => !p.archive && (!c || p.cat === c)).sort((a, b) => a.nom.localeCompare(b.nom)).map(p => `<option value="${esc(p.nom)}">`).join("");
+    // Même source que les riders loges (listes déroulantes du classeur), complétée par l'inventaire.
+    dl.innerHTML = (c ? nomsCat(c) : [...new Set(CATS.flatMap(nomsCat))]).map(n => `<option value="${esc(n)}">`).join("");
   }
 
   function prochainId(produits) {
@@ -584,12 +635,11 @@ const Bureau = (() => {
       <div class="b-puces"><button class="${S.invCourses ? "actif" : ""}" data-b-courses>🛒 Liste de courses</button>
         <button class="${S.invArchives ? "actif" : ""}" data-b-archives>🗄️ Archivés</button>
         <button data-b-signales>🔍 Produits hors inventaire</button><span id="b-inv-compte" class="b-info"></span></div>
-      <form class="b-ajout" id="b-form-inv"><select name="cat">${CATS.map(c => `<option>${esc(c)}</option>`).join("")}</select>
-        <input name="nom" placeholder="Nouveau produit" required><label class="b-check"><input type="checkbox" name="courses"> 🛒</label><button class="bouton" type="submit">Ajouter</button></form>
+      <div class="ligne"><button class="bouton" data-b-produit-modifier="">➕ Nouveau produit</button></div>
       <div id="b-signales"></div>
       <div id="b-liste" class="b-liste">${htmlListeInventaire()}</div>
-      <div class="b-info">Catalogue seulement : pas de suivi de stock. Renommer un produit le renomme aussi dans tous les riders.</div>
-      <div class="ligne"><button class="bouton gris" data-b-importer>📥 Importer les listes du classeur</button></div>`;
+      <div class="b-info">Catalogue seulement : pas de suivi de stock. Chaque produit est aussi écrit dans l'onglet _INVENTAIRE du classeur. Renommer un produit le renomme aussi dans tous les riders.</div>
+      <div class="ligne"><button class="bouton gris" data-b-importer>📥 Synchroniser depuis l'onglet _INVENTAIRE</button></div>`;
   }
 
   function inventaireFiltre() {
@@ -606,48 +656,71 @@ const Bureau = (() => {
   function htmlListeInventaire() {
     if (!S.inventaire) return `<div class="vide">Chargement…</div>`;
     const liste = inventaireFiltre();
-    if (!liste.length) return `<div class="vide">${S.inventaire.length ? "Aucun produit." : "Inventaire vide : utilise « Importer les listes du classeur »."}</div>`;
+    if (!liste.length) return `<div class="vide">${S.inventaire.length ? "Aucun produit." : "Inventaire vide : appuie sur « Synchroniser depuis l'onglet _INVENTAIRE » en bas de page."}</div>`;
     const MAX = 250;
     let html = "";
     let cat = "";
     liste.slice(0, MAX).forEach(p => {
       if (p.cat !== cat) { cat = p.cat; html += `<div class="b-cat-titre">${esc(cat)}</div>`; }
-      html += `<div class="b-prod"><div class="b-nom"><b>${esc(p.nom)}</b></div>
+      html += `<div class="b-prod"><div class="b-nom"><b>${esc(p.nom)}</b><small>${esc(autresValeurs(p))}</small></div>
         <button class="b-icone ${p.courses ? "on" : ""}" data-b-courses-produit="${esc(p.id)}" title="Liste de courses" aria-label="Liste de courses">🛒</button>
-        <button class="b-icone" data-b-renommer="${esc(p.id)}" title="Renommer" aria-label="Renommer">✏️</button>
+        <button class="b-icone" data-b-produit-modifier="${esc(p.id)}" title="Modifier" aria-label="Modifier">✏️</button>
         <button class="b-icone" data-b-archiver="${esc(p.id)}" title="${p.archive ? "Restaurer" : "Archiver"}" aria-label="${p.archive ? "Restaurer" : "Archiver"}">${p.archive ? "♻️" : "🗄️"}</button></div>`;
     });
     if (liste.length > MAX) html += `<div class="b-info">${liste.length - MAX} produits de plus : affine la recherche.</div>`;
     return html;
   }
 
-  async function ajouterInventaire(f) {
-    const nom = f.nom.value.replace(/\s+/g, " ").trim();
-    const cat = f.cat.value;
-    if (!nom) return;
-    if ((S.inventaire || []).some(p => cleProduit(p.cat, p.nom) === cleProduit(cat, nom))) { App.toast("Ce produit existe déjà dans " + cat + ".", true); return; }
-    Donnees.ajouter("inventaire", { nom, cat, archive: false, courses: f.courses.checked, creeLe: maintenant() })
-      .then(() => App.toast("Produit ajouté ✓"), err => App.toast("Refusé : " + err.message, true));
-    f.nom.value = "";
-    f.nom.focus();
+  // Colonnes autres que catégorie et nom, en une ligne (fournisseur, prix…).
+  function autresValeurs(p) {
+    const e = S.invEntetes || [];
+    return (p.valeurs || []).map((v, i) => (i === 0 || i === 3 || !v ? "" : (e[i] ? e[i] + " : " : "") + v)).filter(Boolean).slice(0, 4).join(" · ");
   }
 
-  function renommerProduit(id) {
-    const p = (S.inventaire || []).find(x => x.id === id);
-    if (!p) return;
-    const nom = prompt("Nouveau nom du produit (renommé aussi dans tous les riders) :", p.nom);
-    if (nom === null || !nom.trim() || nom.trim() === p.nom) return;
-    App.toast("Renommage en cours…");
-    appel("inventaireRenommer", { id, nom: nom.trim() }).then(res => {
-      if (res.ok) App.toast("Renommé ✓ : " + res.riders + " rider(s) mis à jour, fiches à jour d'ici 5 min");
-    });
+  async function chargerEntetes() {
+    if (S.invEntetes) return;
+    const res = await appel("inventaireEntetes", {});
+    if (res.ok) S.invEntetes = res.entetes;
+    else signaler(res.message);
+  }
+
+  // Formulaire d'un produit : une case par colonne de l'onglet _INVENTAIRE (A = catégorie, D = nom).
+  async function modalProduitInventaire(id) {
+    await chargerEntetes();
+    const e = S.invEntetes;
+    if (!e) return;
+    const p = id ? (S.inventaire || []).find(x => x.id === id) : null;
+    if (id && !p) return;
+    const v = (p && p.valeurs ? p.valeurs.slice() : []);
+    if (p) { v[0] = p.cat; v[3] = p.nom; }
+    const champs = e.map((h, i) => {
+      const val = v[i] || "";
+      const libelle = h || "Colonne " + (i + 1);
+      if (i === 0) return `<label>${esc(libelle || "Catégorie")}<select name="c0" required><option value=""></option>${CATS.map(c => `<option ${c === val ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>`;
+      return `<label>${esc(libelle)}${i === 3 ? " *" : ""}<input name="c${i}" value="${esc(val)}" ${i === 3 ? "required" : ""}></label>`;
+    }).join("");
+    ouvrirModal(`<form id="b-form-inv" data-b-id="${esc(id || "")}"><h3>${id ? "Modifier le produit" : "Nouveau produit"}</h3>
+      <div class="b-grille">${champs}</div>
+      <div class="ligne"><button class="bouton" type="submit">Enregistrer</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
+      <div class="b-info">Écrit dans l'onglet _INVENTAIRE du classeur et dans l'app.${id ? " Si le nom change, il change aussi dans tous les riders." : ""}</div></form>`);
+  }
+
+  async function enregistrerInventaire(f) {
+    const n = S.invEntetes.length;
+    const valeurs = [];
+    for (let i = 0; i < n; i++) valeurs.push(f.elements["c" + i] ? f.elements["c" + i].value.trim() : "");
+    const bouton = f.querySelector("[type=submit]");
+    bouton.disabled = true;
+    const res = await appel("inventaireEnregistrer", { id: f.dataset.bId, valeurs }, "Produit enregistré ✓");
+    bouton.disabled = false;
+    if (res.ok) fermerModal();
   }
 
   async function importerInventaire() {
-    if (!confirm("Importer les produits des listes déroulantes du classeur ? Les produits déjà présents ne sont pas dupliqués.")) return;
+    if (!confirm("Copier l'onglet _INVENTAIRE (et les listes déroulantes) dans l'app ? Les produits déjà présents sont mis à jour, sans doublon.")) return;
     App.toast("Import en cours…");
     const res = await appel("inventaireImporter", {});
-    if (res.ok) App.toast(res.ajoutes + " produit(s) ajouté(s)");
+    if (res.ok) App.toast(res.ajoutes + " ajouté(s), " + res.misAJour + " mis à jour");
   }
 
   // Produits présents dans des riders mais absents de l'inventaire : lecture de tous les riders, à la demande seulement.
@@ -797,7 +870,7 @@ const Bureau = (() => {
   // ---------- Événements ----------
 
   function clic(e) {
-    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-renommer],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code]");
+    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code]");
     if (!t) return;
     const d = t.dataset;
     if ("bAller" in d) {
@@ -805,7 +878,7 @@ const Bureau = (() => {
       if (d.bAller === "dispatch" || d.bAller === "loges" || d.bAller === "moi" || PAGES.indexOf(d.bAller) !== -1) App.aller(d.bAller);
     } else if ("bOuvrir" in d) ouvrirFiche(d.bOuvrir);
     else if ("bRetour" in d) fermerFiche();
-    else if ("bNouvelArtiste" in d) { S.fiche = "nouveau"; dessiner(); window.scrollTo(0, 0); }
+    else if ("bNouvelArtiste" in d) ouvrirNouvelArtiste();
     else if ("bJour" in d) { S.jourFiltre = d.bJour; dessiner(); }
     else if ("bCat" in d) { const z = document.getElementById("b-rider"); z.dataset.cat = d.bCat; majRider(); }
     else if ("bQte" in d) changerQte(d.bId, Number(d.bQte));
@@ -820,7 +893,7 @@ const Bureau = (() => {
     else if ("bSignales" in d) chercherSignales();
     else if ("bImporter" in d) importerInventaire();
     else if ("bCoursesProduit" in d) { const p = S.inventaire.find(x => x.id === d.bCoursesProduit); if (p) Donnees.mettreAJour("inventaire/" + p.id, { courses: !p.courses }).catch(err => App.toast("Refusé : " + err.message, true)); }
-    else if ("bRenommer" in d) renommerProduit(d.bRenommer);
+    else if ("bProduitModifier" in d) modalProduitInventaire(d.bProduitModifier);
     else if ("bArchiver" in d) { const p = S.inventaire.find(x => x.id === d.bArchiver); if (p) Donnees.mettreAJour("inventaire/" + p.id, { archive: !p.archive }).catch(err => App.toast("Refusé : " + err.message, true)); }
     else if ("bAjouterSignale" in d) ajouterSignales([S.signales[Number(d.bAjouterSignale)]]);
     else if ("bToutSignale" in d) ajouterSignales(S.signales.slice());
@@ -850,7 +923,7 @@ const Bureau = (() => {
     else if (f.id === "b-form-produit") enregistrerProduit(f);
     else if (f.id === "b-form-run") enregistrerRun(f);
     else if (f.id === "b-form-artiste") enregistrerArtiste(f);
-    else if (f.id === "b-form-inv") ajouterInventaire(f);
+    else if (f.id === "b-form-inv") enregistrerInventaire(f);
     else if (f.id === "b-form-todo") ajouterTodo(f);
     else if (f.id === "b-form-compte") enregistrerCompte(f);
   }

@@ -11,7 +11,7 @@ const API_TAILLE_MORCEAU = 30000;
 let API_UTILISATEUR = null;
 // Écritures refusées pendant le retour à la normale du mode secours ; les riders le sont aussi pendant tout le secours.
 const API_ACTIONS_RIDERS = ["cocherProduit", "enregistrerProduit", "supprimerProduit", "photo", "riderSynchroniser", "artisteEnregistrer",
-  "inventaireImporter", "inventaireRenommer"];
+  "inventaireImporter", "inventaireRenommer", "inventaireEnregistrer"];
 const API_ACTIONS_ECRITURE = API_ACTIONS_RIDERS.concat(["statut", "enregistrerRun", "ajouterRun", "lierArtiste", "synchroRun"]);
 
 function doPost(e) {
@@ -98,6 +98,10 @@ function apiRouter_(req) {
         return peut("inventaire") ? burInventaireImporter_() : refus;
       case "inventaireRenommer":
         return peut("inventaire") ? burInventaireRenommer_(p) : refus;
+      case "inventaireEntetes":
+        return peut("inventaire") ? burInventaireEntetes_() : refus;
+      case "inventaireEnregistrer":
+        return peut("inventaire") ? burInventaireEnregistrer_(p) : refus;
       case "comptesListe":
         return peut("comptes") ? burComptesListe_() : refus;
       case "compteEnregistrer":

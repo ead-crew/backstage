@@ -674,10 +674,10 @@ const Bureau = (() => {
     if (!H24.test(c.pu) || (c.do && !H24.test(c.do))) { App.toast("Heures au format 24 h : 14:30.", true); return; }
     if (!c.lieuPu || !c.lieuDo) { App.toast("Choisis les deux lieux.", true); return; }
     if (!a || !a.sheet) { App.toast("Fiche introuvable pour cet artiste.", true); return; }
-    f.querySelector("[type=submit]").disabled = true;
+    fermerModal();
+    App.toast("Ajout du run…");
     const res = await App.ecrire("ajouterRun", { sheet: a.sheet, champs: c }, "Run ajouté dans la fiche");
-    if (res.ok) { fermerModal(); const z = document.getElementById("b-runs"); if (z) z.innerHTML = htmlRuns(a); }
-    else f.querySelector("[type=submit]").disabled = false;
+    if (res.ok) { const z = document.getElementById("b-runs"); if (z) z.innerHTML = htmlRuns(a); }
   }
 
   // ----- Enregistrement des infos artiste -----
@@ -702,13 +702,21 @@ const Bureau = (() => {
     }
     if (id && !Object.keys(champs).length) { App.toast("Rien n'a changé."); return; }
     const bouton = f.querySelector("[type=submit]");
-    bouton.disabled = true;
-    App.toast("Enregistrement dans la fiche…");
-    const res = await appel("artisteEnregistrer", { id, champs }, id ? "Infos enregistrées ✓" : "Artiste créé ✓ (fiche Google Sheets créée)");
-    bouton.disabled = false;
-    if (!res.ok) return;
-    if (!id) ouvrirFiche(res.id);
-    else [...f.elements].forEach(el => { if (el.name && champs[el.name] !== undefined) el.dataset.orig = champs[el.name]; });
+    if (!id) {
+      // Création : le formulaire reste verrouillé le temps de la création, mais l'utilisateur peut changer de page.
+      bouton.disabled = true;
+      App.toast("Création de l'artiste en cours…");
+      const res = await appel("artisteEnregistrer", { id, champs }, "Artiste créé ✓ (fiche Google Sheets créée)");
+      if (f.isConnected) bouton.disabled = false;
+      if (res.ok && f.isConnected && !S.fiche) ouvrirFiche(res.id);
+      return;
+    }
+    // Modification : on considère les valeurs enregistrées tout de suite, le formulaire reste utilisable.
+    const anciens = {};
+    [...f.elements].forEach(el => { if (el.name && champs[el.name] !== undefined) { anciens[el.name] = el.dataset.orig; el.dataset.orig = champs[el.name]; } });
+    App.toast("Enregistrement en cours…");
+    const res = await appel("artisteEnregistrer", { id, champs }, "Infos enregistrées ✓");
+    if (!res.ok) [...f.elements].forEach(el => { if (el.name && el.name in anciens) el.dataset.orig = anciens[el.name]; });
   }
 
   // ---------- Inventaire ----------
@@ -770,7 +778,7 @@ const Bureau = (() => {
   }
 
   // Formulaire d'un produit : une case par colonne de l'onglet _INVENTAIRE (A = catégorie, D = nom).
-  async function modalProduitInventaire(id) {
+  async function modalProduitInventaire(id, saisie) {
     await chargerEntetes();
     const e = S.invEntetes;
     if (!e) return;
@@ -778,6 +786,7 @@ const Bureau = (() => {
     if (id && !p) return;
     const v = (p && p.valeurs ? p.valeurs.slice() : []);
     if (p) { v[0] = p.cat; v[3] = p.nom; }
+    if (saisie) saisie.forEach((x, i) => { v[i] = x; });
     const champs = e.map((h, i) => {
       const val = v[i] || "";
       const libelle = h || "Colonne " + (i + 1);
@@ -798,11 +807,11 @@ const Bureau = (() => {
     const n = S.invEntetes.length;
     const valeurs = [];
     for (let i = 0; i < n; i++) valeurs.push(f.elements["c" + i] ? f.elements["c" + i].value.trim() : "");
-    const bouton = f.querySelector("[type=submit]");
-    bouton.disabled = true;
-    const res = await appel("inventaireEnregistrer", { id: f.dataset.bId, valeurs }, "Produit enregistré ✓");
-    bouton.disabled = false;
-    if (res.ok) fermerModal();
+    const id = f.dataset.bId;
+    fermerModal();
+    App.toast("Enregistrement du produit…");
+    const res = await appel("inventaireEnregistrer", { id, valeurs }, "Produit enregistré ✓");
+    if (!res.ok) modalProduitInventaire(id, valeurs); // échec : on rouvre le formulaire avec la saisie
   }
 
   async function importerInventaire() {
@@ -927,11 +936,11 @@ const Bureau = (() => {
   async function enregistrerCompte(f) {
     const ancien = f.dataset.bAncien;
     const roles = [...f.querySelectorAll("[name=role]:checked")].map(e => e.value);
-    const bouton = f.querySelector("[type=submit]");
-    bouton.disabled = true;
-    const res = await appel("compteEnregistrer", { nom: f.nom.value, ancienNom: ancien, roles, runner: f.runner.value, actif: f.actif.checked }, "Compte enregistré ✓");
-    bouton.disabled = false;
-    if (res.ok) { fermerModal(); chargerComptes(); }
+    const params = { nom: f.nom.value, ancienNom: ancien, roles, runner: f.runner.value, actif: f.actif.checked };
+    fermerModal();
+    App.toast("Enregistrement du compte…");
+    const res = await appel("compteEnregistrer", params, "Compte enregistré ✓");
+    if (res.ok) chargerComptes();
   }
 
   async function nouveauCode(i) {

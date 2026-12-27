@@ -118,6 +118,12 @@ function apiRouter_(req) {
         return peut("exports") ? expRepas_() : refus;
       case "texteRuns":
         return peut("exports") ? expTexteRuns_(p) : refus;
+      case "recapFdr":
+        return peut("exports") ? expRecapFdr_(p) : refus;
+      case "exportFdr":
+        return peut("exports") ? expFdr_(p) : refus;
+      case "exportRiders":
+        return peut("exports") ? expRiders_(p) : refus;
       // Noms envoyés par app.js (les fonctions géo_ gardent leur nom côté serveur).
       case "geoService":
         return est("runner") && user.runner ? geoService_(user.runner, p) : refus;

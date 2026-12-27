@@ -309,7 +309,7 @@ const Bureau = (() => {
     if (aRole("creation-rider", "admin")) t += tuile("inventaire", "📦", "Inventaire", "catalogue des produits") + tuile("todo", "📝", "Todo", S.todos ? ouverts.length + " à faire" : "…");
     if (aRole("admin")) t += tuile("comptes", "🔑", "Comptes", "rôles et codes");
     if (aRole("admin", "dispatch-run")) t += tuile("dispatch", "🗂️", "Dispatch", "runs du jour");
-    t += tuile("loges", "🎪", "Loges", "préparation et arrivées") + tuile("moi", "📄", "Exports et réglages", "repas, immatriculations");
+    t += tuile("loges", "🎪", "Loges", "préparation et arrivées") + tuile("exports", "🖨️", "Exports", "FDR, riders, repas, plaques") + tuile("moi", "👤", "Réglages", "notifications et compte");
     const parJour = {};
     artistes.forEach(a => { const j = norm(a.jourShow) || "sans jour"; parJour[j] = (parJour[j] || 0) + 1; });
     const jours = Object.keys(parJour).sort((a, b) => ordreJour(a) - ordreJour(b));
@@ -1072,7 +1072,7 @@ const Bureau = (() => {
     } else if ("bAller" in d) {
       if ("bJour" in d) { S.jourFiltre = d.bJour; }
       if ("bFiche" in d) S.fichePrevue = d.bFiche; // ouverte au démarrage de la page Artistes
-      if (d.bAller === "dispatch" || d.bAller === "loges" || d.bAller === "moi" || PAGES.indexOf(d.bAller) !== -1) App.aller(d.bAller);
+      if (d.bAller === "dispatch" || d.bAller === "loges" || d.bAller === "moi" || d.bAller === "exports" || PAGES.indexOf(d.bAller) !== -1) App.aller(d.bAller);
     } else if ("bOuvrir" in d) ouvrirFiche(d.bOuvrir);
     else if ("bRetour" in d) fermerFiche();
     else if ("bNouvelArtiste" in d) ouvrirNouvelArtiste();

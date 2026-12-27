@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.23-r";
+const VERSION = "2026.12.27-s";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -24,6 +24,7 @@ const ONGLETS = [
   { cle: "runs", roles: ["runner"], icone: "🚐", nom: "Mes runs" },
   { cle: "dispatch", roles: ["dispatch-run", "admin"], icone: "🗂️", nom: "Dispatch" },
   { cle: "loges", roles: ["loges", "cuisine", "president", "creation-rider", "dispatch-run", "admin"], icone: "🎪", nom: "Loges" },
+  { cle: "exports", roles: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"], icone: "🖨️", nom: "Exports" },
   { cle: "carte", roles: null, icone: "🗺️", nom: "Carte" },
   { cle: "moi", roles: null, icone: "👤", nom: "Moi" }
 ];
@@ -431,6 +432,7 @@ function rendre() {
   if (window.Bureau && Bureau.pages.includes(A.onglet)) Bureau.rendre($("#vue"), A.onglet);
   else if (A.onglet === "runs") rendreRunner();
   else if (A.onglet === "loges") Loges.rendre($("#vue"), A.donnees);
+  else if (A.onglet === "exports") rendreExports();
   else if (A.onglet === "carte") Carte.rendre($("#vue"));
   else if (A.onglet === "dispatch") Dispatch.rendre($("#vue"), A.donnees, A.presence || []);
   else rendreMoi();
@@ -763,11 +765,9 @@ function rendreMoi() {
     ${blocSecours()}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
-    ${A.moi.roles.some(r => ["loges", "dispatch-run", "admin", "president", "creation-rider", "cuisine"].indexOf(r) !== -1) ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
-      <div class="info">Un Google Doc et un PDF à jour sont créés dans le dossier « Exports » du Drive.</div>
-      <div class="ligne"><button class="bouton gris" data-export="exportImmat">🚗 Immatriculations</button>
-        <button class="bouton gris" data-export="exportRepas">🍽️ Repas par jour</button></div>
-      <div class="info" id="mExports"></div></div>` : ""}
+    ${ongletsVisibles().some(o => o.cle === "exports") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
+      <div class="info">FDR, riders, repas et plaques : onglet Exports.</div>
+      <div class="ligne"><button class="bouton gris" data-onglet="exports">Ouvrir les exports</button></div></div>` : ""}
     <div class="bloc moi"><b>🗄️ Base de données</b><div class="info" id="mBase">${esc(ETAT_BASE || "Appuie sur « Tester » pour vérifier la liaison avec la base.")}</div>
       <div class="info">📊 Lectures facturées aujourd'hui sur ce téléphone : <b>${Donnees.lectures()}</b> (quota gratuit : 50 000 par jour pour tout le projet).</div>
       <div class="ligne"><button class="bouton gris" id="mBaseTester">Tester</button></div></div>
@@ -881,11 +881,61 @@ async function copierTexteRuns() {
   toast("Copié : colle-le dans ton mail ✉️");
 }
 
+// Page Exports : un bouton par document. Les FDR et riders se limitent à un artiste, ou à un jour, selon la portée choisie.
+function rendreExports() {
+  const d = A.donnees || { artistes: [], jours: [] };
+  const sheet = localStorage.getItem("ead_exp_sheet") || "";
+  const jour = localStorage.getItem("ead_exp_jour") || "";
+  const artistes = (d.artistes || []).slice().sort((a, b) => a.nom.localeCompare(b.nom));
+  const carte = (titre, detail, boutons) => `<div class="bloc moi"><b>${titre}</b><div class="info">${detail}</div><div class="ligne">${boutons}</div></div>`;
+  $("#vue").innerHTML = `
+    <h2 class="b-titre">Exports</h2>
+    <div class="bloc moi"><b>Portée des FDR et des riders</b>
+      <div class="info">Un artiste précis, ou tous les artistes d'un jour (un seul document, une page par artiste). L'artiste prime sur le jour.</div>
+      <div class="deux"><label>Artiste<select id="x-sheet"><option value="">— tous —</option>${artistes.map(a => `<option value="${esc(a.sheet)}" ${a.sheet === sheet ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></label>
+      <label>Jour<select id="x-jour"><option value="">tous</option>${(d.jours || []).map(j => `<option value="${esc(j.cle)}" ${j.cle === jour ? "selected" : ""}>${esc(j.cle)}</option>`).join("")}</select></label></div></div>
+    ${carte("📋 Feuilles de route (FDR)", "Document bilingue FR/EN : horaires, runs, hôtel, repas, invités, contacts.", `<button class="bouton" data-export="exportFdr" data-portee="1">Générer les FDR</button>`)}
+    ${carte("📦 Riders papier", "Produits par catégorie, matériel compris, avec case à cocher.", `<button class="bouton" data-export="exportRiders" data-portee="1">Générer les riders</button>`)}
+    ${carte("🍽️ Repas par jour", "Une page par jour, régimes et allergies en rouge.", `<button class="bouton" data-export="exportRepas">Repas</button>`)}
+    ${carte("🚗 Plaques d'immatriculation", "Véhicules des artistes et des runners, une page par jour.", `<button class="bouton" data-export="exportImmat">Plaques</button>`)}
+    <div class="bloc moi" id="mExports"><div class="info">Un Google Doc et un PDF sont créés dans le dossier « Exports » du Drive.</div></div>`;
+  $("#x-sheet").onchange = e => localStorage.setItem("ead_exp_sheet", e.target.value);
+  $("#x-jour").onchange = e => localStorage.setItem("ead_exp_jour", e.target.value);
+}
+
+// Récap FDR bilingue d'un artiste (panneau du dispatch), à copier ou à transformer en document.
+async function ouvrirRecapFdr(sheet) {
+  let p = document.getElementById("recap-fdr");
+  if (!p) {
+    p = document.createElement("aside");
+    p.id = "recap-fdr";
+    p.className = "panneau";
+    document.body.appendChild(p);
+  }
+  const fermer = `<button class="bouton gris" data-recap-fermer>Fermer</button>`;
+  p.hidden = false;
+  p.innerHTML = `<h3>Récap FDR</h3><div class="info">Chargement…</div><div class="actions">${fermer}</div>`;
+  const res = await api("recapFdr", { sheet }).catch(err => ({ ok: false, message: err.message }));
+  if (p.hidden) return;
+  if (!res.ok) { p.innerHTML = `<h3>Récap FDR</h3><div class="alertes">${esc(res.message)}</div><div class="actions">${fermer}</div>`; return; }
+  p.innerHTML = `<h3>FDR de ${esc(res.artiste)}</h3>
+    <textarea id="recap-fdr-zone" rows="20">${esc(res.texte)}</textarea>
+    <div class="info" id="recap-fdr-sortie">Tu peux retoucher le texte avant de le copier. Le document complet se génère aussi en un clic.</div>
+    <div class="actions"><button class="bouton" data-recap-copier>📋 Copier</button>
+      <button class="bouton gris" data-recap-doc="${esc(sheet)}">📄 Document FDR</button>${fermer}</div>`;
+}
+
 async function lancerExport(action, bouton) {
-  const sortie = document.getElementById("mExports");
+  const sortie = document.getElementById(bouton.closest("aside") ? "recap-fdr-sortie" : "mExports");
+  const params = {};
+  if (bouton.dataset.portee) {
+    const s = document.getElementById("x-sheet"), j = document.getElementById("x-jour");
+    if (s && s.value) params.sheet = s.value; else if (j && j.value) params.jour = j.value;
+  }
+  if (bouton.dataset.recapDoc) params.sheet = bouton.dataset.recapDoc;
   bouton.disabled = true;
   sortie.textContent = "⏳ Création du document (quelques secondes)…";
-  const res = await api(action).catch(err => ({ ok: false, message: err.message }));
+  const res = await api(action, params).catch(err => ({ ok: false, message: err.message }));
   bouton.disabled = false;
   sortie.innerHTML = res.ok
     ? `<b>${esc(res.nom)}</b><div class="ligne"><a class="bouton" href="${esc(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>
@@ -981,6 +1031,16 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-texte-fermer]")) { document.getElementById("texte-runs").hidden = true; return; }
   const exporter = e.target.closest("[data-export]");
   if (exporter) { lancerExport(exporter.dataset.export, exporter); return; }
+  const recapFdr = e.target.closest("[data-recap-fdr]");
+  if (recapFdr) { ouvrirRecapFdr(recapFdr.dataset.recapFdr); return; }
+  const recapDoc = e.target.closest("[data-recap-doc]");
+  if (recapDoc) { lancerExport("exportFdr", recapDoc); return; }
+  if (e.target.closest("[data-recap-fermer]")) { document.getElementById("recap-fdr").hidden = true; return; }
+  if (e.target.closest("[data-recap-copier]")) {
+    const zone = document.getElementById("recap-fdr-zone");
+    (navigator.clipboard ? navigator.clipboard.writeText(zone.value) : Promise.reject()).catch(() => { zone.select(); document.execCommand("copy"); }).then(() => toast("Copié 📋"), () => {});
+    return;
+  }
   const alerteOk = e.target.closest("[data-alerte-ok]");
   if (alerteOk) { alerteOk.closest(".alerte-direct").remove(); return; }
   const conduite = e.target.closest("[data-conduite]");

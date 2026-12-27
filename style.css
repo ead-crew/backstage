@@ -256,6 +256,25 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .d-tableau .texte-runs:hover { background: #f2f3f5; }
 #texte-runs textarea { flex: 1; min-height: 260px; font-size: 13px; line-height: 1.4; resize: vertical; }
 #texte-runs .info { color: #656d76; font-size: 12px; }
+#recap-fdr textarea { flex: 1; min-height: 300px; font-size: 13px; line-height: 1.4; resize: vertical; }
+#recap-fdr .info { color: #656d76; font-size: 12px; }
+.carte .transport a { color: #0969da; font-weight: 600; text-decoration: none; }
+/* Dispatch : vue compacte (téléphone, tablette), tableau complet à partir de 1024 px */
+.d-compact { display: grid; gap: 10px; }
+.d-compact .d-jour { background: #e1e4e8; border-radius: 6px; padding: 4px 8px; font-weight: 700; font-size: 12px; text-transform: uppercase; }
+.d-compact .d-art { background: #fff; border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); padding: 8px; display: grid; gap: 6px; }
+.d-compact .d-art header { display: grid; gap: 4px; }
+.d-compact .d-art header small { color: #656d76; }
+.d-compact .d-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.d-compact .d-btns button { border: 1px solid #d0d4da; border-radius: 14px; background: #fff; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.d-compact .d-info { font-size: 12px; color: #424a53; white-space: pre-wrap; }
+.d-compact .carte { width: 100%; box-sizing: border-box; }
+.d-compact .carte .l { white-space: normal; }
+.bloc .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.bloc .deux label { display: grid; gap: 3px; font-size: 12px; color: #656d76; }
+.bloc .deux select { font: inherit; padding: 7px 8px; border: 1px solid #d0d4da; border-radius: 6px; }
+.d-tableau { display: none; }
+@media (min-width: 1024px) { .d-compact { display: none; } .d-tableau { display: block; } }
 .carte.estompe { opacity: .3; }
 @media (max-width: 760px) { .d-tableau { max-height: calc(100vh - 230px); } }
 @media (min-width: 900px) { .onglets { max-width: 520px; left: 50%; transform: translateX(-50%); border-radius: 14px 14px 0 0; border: 1px solid #d0d4da; } }

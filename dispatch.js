@@ -12,6 +12,32 @@ window.Dispatch = (() => {
   const estVide = nom => !nom || nom === "TODO";
   const el = id => document.getElementById(id);
 
+  // Vol ou train : numéro écrit dans le commentaire du run (« Vol AF1234 », « Train 6201 »), la structure des fiches ne change pas.
+  // Même règle que Exports_Fdr.gs (FDR_RE_TRANSPORT).
+  const RE_TRANSPORT = /\b(vol|flight|train)\s*[:#]?\s*((?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}|\d{3,5})\b/i;
+  function transportDe(commentaire) {
+    const m = String(commentaire || "").match(RE_TRANSPORT);
+    if (!m) return null;
+    const vol = /^(vol|flight)$/i.test(m[1]);
+    const num = m[2].replace(/\s+/g, "").toUpperCase();
+    return { vol, num, texte: m[0],
+      url: vol ? "https://www.flightaware.com/live/flight/" + encodeURIComponent(num) : "https://www.google.com/search?q=" + encodeURIComponent("train " + num + " SNCF retard") };
+  }
+  // Remplace (ou retire) le numéro dans le commentaire ; le reste du commentaire est conservé.
+  function commentaireAvecTransport(commentaire, type, num) {
+    const reste = String(commentaire || "").replace(RE_TRANSPORT, "").replace(/^[\s\-–·,;:]+|[\s\-–·,;:]+$/g, "");
+    const n = String(num || "").trim();
+    if (!type || !n) return reste;
+    return (type === "vol" ? "Vol " : "Train ") + n + (reste ? " – " + reste : "");
+  }
+  // Vraie date d'un run (jour du pick-up) : « ven 23/07 ».
+  function dateRun(jour) {
+    const j = (D.jours || []).find(x => x.cle === jour);
+    if (!j) return jour ? String(jour).slice(0, 3) : "";
+    const p = String(j.date || "").split("-");
+    return j.cle.slice(0, 3) + (p.length === 3 ? " " + p[2] + "/" + p[1] : "");
+  }
+
   function trajet(de, vers) {
     if (!de || !vers) return D.trajetDefaut;
     if (de === vers) return 0;
@@ -76,6 +102,13 @@ window.Dispatch = (() => {
     return i !== -1 && D.jours[i + 1] ? D.jours[i + 1].cle : "";
   }
 
+  // Vraies dates des départs (jour du pick-up de chaque run) ; sans run de départ, le lendemain du show comme avant.
+  function datesDeparts(runs, jourShow) {
+    const jours = [];
+    (runs || []).forEach(r => { if (r.jour && jours.indexOf(r.jour) === -1) jours.push(r.jour); });
+    return jours.length ? jours.map(dateRun).join("\n") : jourSuivant(jourShow);
+  }
+
   function rendreListe() {
     const q = S.recherche.toLowerCase();
     const parFiche = {};
@@ -83,6 +116,7 @@ window.Dispatch = (() => {
     const filtreActif = S.todo || S.alerte;
     let jourCourant = null;
     const lignes = [];
+    const compact = [];
 
     D.artistes.forEach(a => {
       const tous = (parFiche[a.sheet] || []).slice().sort((x, y) => (x.debutMs || 9e15) - (y.debutMs || 9e15) || String(x.pu).localeCompare(String(y.pu)));
@@ -93,7 +127,18 @@ window.Dispatch = (() => {
       if (a.jourShow !== jourCourant) {
         jourCourant = a.jourShow;
         lignes.push(`<tr class="separateur"><td class="col-artiste">${esc(a.jourShow || "Jour ?")}</td><td colspan="13"></td></tr>`);
+        compact.push(`<div class="d-jour">${esc(a.jourShow || "Jour ?")}</div>`);
       }
+      // Vue téléphone : un bloc par artiste, runs dans l'ordre chronologique, sans défilement horizontal.
+      compact.push(`<section class="d-art">
+        <header><b>${esc(a.nom)}</b><small>${esc([a.stage, a.show && "show " + a.show].filter(Boolean).join(" · "))}</small>
+          <div class="d-btns"><button data-recap-fdr="${esc(a.sheet)}" title="Récap FDR">📄 FDR</button>
+            <button data-texte-runs="${esc(a.sheet)}" title="Texte des runs">✉️ runs</button>
+            <button data-ajout="${esc(a.sheet)}" data-colonne="ARR">+ Arr.</button><button data-ajout="${esc(a.sheet)}" data-colonne="DEP">+ Dép.</button></div></header>
+        ${a.hotel ? `<div class="d-info">🏨 ${esc(court(a.hotel))}</div>` : ""}
+        ${a.comRuns ? `<div class="d-info">💬 ${esc(a.comRuns)}</div>` : ""}
+        ${tous.length ? tous.map(r => carte(r, a.sheet)).join("") : `<div class="d-info">Aucun run.</div>`}
+      </section>`);
       const parColonne = {};
       tous.forEach(r => (parColonne[colonneDuRun(r)] = parColonne[colonneDuRun(r)] || []).push(r));
       const celluleRuns = col => `<td class="col-runs ${col.zone}">${(parColonne[col.cle] || []).map(r => carte(r, a.sheet)).join("")}
@@ -102,10 +147,11 @@ window.Dispatch = (() => {
 
       lignes.push(`<tr>
         <td class="col-artiste"><b>${esc(a.nom)}</b>
-          <button class="texte-runs" data-texte-runs="${esc(a.sheet)}" title="Texte des runs à envoyer à l'artiste">✉️ runs</button></td>
+          <button class="texte-runs" data-texte-runs="${esc(a.sheet)}" title="Texte des runs à envoyer à l'artiste">✉️ runs</button>
+          <button class="texte-runs" data-recap-fdr="${esc(a.sheet)}" title="Récap FDR bilingue de l'artiste">📄 FDR</button></td>
         ${texte(a.stage)}${texte(a.jourShow, "arr")}${texte(court(a.hotel))}
         ${COLONNES_RUNS.filter(c => c.zone === "arr").map(celluleRuns).join("")}
-        ${texte(jourSuivant(a.jourShow), "dep")}
+        ${texte(datesDeparts(parColonne.DEP, a.jourShow), "dep")}
         ${COLONNES_RUNS.filter(c => c.zone === "dep").map(celluleRuns).join("")}
         ${texte(a.contact, "large")}${texte(a.show)}${texte(a.soundcheck)}${texte(a.getIn)}
         ${texte(a.comRuns, "large")}${texte(a.comLoges, "large")}${texte(a.comAutres, "large")}
@@ -113,6 +159,7 @@ window.Dispatch = (() => {
     });
 
     el("d-liste").innerHTML = lignes.length ? `
+      <div class="d-compact">${compact.join("")}</div>
       <div class="d-tableau"><table>
         <thead>
           <tr class="groupes">
@@ -140,13 +187,15 @@ window.Dispatch = (() => {
     const classes = ["carte", r.statut === "Run annulé" && "annule", r.statut === "Terminé" && "termine", enAlerte && "alerte", estompe && "estompe"];
     const bord = !enAlerte && !vide && info ? info.couleur : "";
     const statut = r.statut && r.statut !== "A faire" ? " · " + r.statut : "";
+    const transp = transportDe(r.commentaire);
     return `<div class="${classes.filter(Boolean).join(" ")}" data-key="${esc(r.key)}" style="${bord ? "border-left-color:" + esc(bord) : ""}">
-      <div class="l heure">${esc(r.jour ? r.jour.slice(0, 3) + " " : "")}${esc(r.pu || "--:--")}${r.do ? ` <small>→ ${esc(r.do)}</small>` : ""}</div>
+      <div class="l heure">${esc(r.jour ? dateRun(r.jour) + " " : "")}${esc(r.pu || "--:--")}${r.do ? ` <small>→ ${esc(r.do)}</small>` : ""}</div>
       <div class="l">${esc(court(r.lieuPu) || "?")}</div>
       <div class="l">${esc(court(r.lieuDo) || "?")}</div>
       <div class="l pax">${r.pax ? esc(r.pax) + "p" : "? p"}${esc(statut)}</div>
       <button class="pill ${vide ? "vide" : ""}" data-runner="${esc(r.key)}" style="${!vide && info ? "background:" + esc(info.couleur) : "background:#57606a"}">
         ${vide ? "À attribuer" : esc(r.runner)} ▾</button>
+      ${transp ? `<div class="l transport"><a href="${esc(transp.url)}" target="_blank" rel="noopener" title="Vérifier les retards">${transp.vol ? "✈️" : "🚆"} ${esc(transp.num)}</a></div>` : ""}
       ${autres.length ? `<div class="lien">🔗 avec ${esc(autres.join(", "))}</div>` : ""}
       ${alertes.length ? `<div class="msg">⚠ ${esc(alertes[0])}${alertes.length > 1 ? " (+" + (alertes.length - 1) + ")" : ""}</div>` : ""}
       ${r.suggestion && vide ? `<div class="lien" style="color:#1a7f37">💡 ${esc(r.suggestion)}</div>` : ""}
@@ -234,6 +283,7 @@ window.Dispatch = (() => {
     const runnersHtml = `<option value="">À attribuer</option>` + choixRunners(r).map(d =>
       `<option value="${esc(d.nom)}" ${d.nom === r.runner ? "selected" : ""}>${esc(d.nom)}${d.texte ? " · " + esc(d.texte) : ""}</option>`).join("");
     const libres = D.artistes.filter(a => !(r.artistes || []).some(x => x.sheet === a.sheet));
+    const transp = transportDe(r.commentaire);
 
     p.innerHTML = `
       <h3>${nouveau ? "Nouveau run" : "Modifier le run"}</h3>
@@ -255,7 +305,12 @@ window.Dispatch = (() => {
         <label>Statut<select id="eStatut">${D.statuts.map(s => `<option ${s === r.statut ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
       </div>
       <label>Runner<select id="eRunner">${runnersHtml}</select></label>
-      <label>Commentaire<textarea id="eCom" rows="3">${esc(r.commentaire)}</textarea></label>
+      <div class="deux">
+        <label>Vol / train<select id="eTransType"><option value="">—</option><option value="vol" ${transp && transp.vol ? "selected" : ""}>✈️ Vol</option><option value="train" ${transp && !transp.vol ? "selected" : ""}>🚆 Train</option></select></label>
+        <label>Numéro<input id="eTransNum" type="text" maxlength="8" placeholder="AF1234 ou 6201" value="${esc(transp ? transp.num : "")}"></label>
+      </div>
+      <div class="info" id="eTransLien">${transp ? `<a href="${esc(transp.url)}" target="_blank" rel="noopener">Vérifier les retards ↗</a>` : "Le numéro est ajouté au début du commentaire."}</div>
+      <label>Commentaire<textarea id="eCom" rows="3">${esc(transp ? commentaireAvecTransport(r.commentaire, "", "") : r.commentaire)}</textarea></label>
       <div class="actions">
         <button class="bouton" id="eOk">Enregistrer</button>
         <button class="bouton gris" id="eAnnuler">Fermer</button>
@@ -283,7 +338,7 @@ window.Dispatch = (() => {
   function lireEdition() {
     return { sens: el("eSens").value, jour: el("eJour").value, pu: el("ePu").value, do: el("eDo").value,
       lieuPu: el("eLieuPu").value, lieuDo: el("eLieuDo").value, pax: el("ePax").value, statut: el("eStatut").value,
-      runner: el("eRunner").value, commentaire: el("eCom").value };
+      runner: el("eRunner").value, commentaire: commentaireAvecTransport(el("eCom").value, el("eTransType").value, el("eTransNum").value) };
   }
 
   async function enregistrerEdition() {
@@ -346,6 +401,7 @@ window.Dispatch = (() => {
   // ---------- Clics ----------
 
   function clicVue(e) {
+    if (e.target.closest("a[href]")) return; // lien vol / train : ne pas ouvrir le panneau
     const jour = e.target.closest("[data-d-jour]");
     if (jour) {
       S.jour = jour.dataset.dJour;

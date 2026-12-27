@@ -145,6 +145,31 @@ function burArtisteEnregistrer_(p) {
   });
 }
 
+// Listes de choix des cellules de la fiche modèle (validation de données) : scène, jour, hôtel, langue.
+// Une cellule sans liste donne une liste vide (l'appli utilise alors ses propres listes).
+function burListesFiche_() {
+  const ss = dispSs_();
+  const modele = BUR_CFG.MODELES.map(n => ss.getSheetByName(n)).find(Boolean) || dispOngletsArtistes_(ss)[0];
+  const cellules = { stage: "CELL_STAGE", jourShow: "CELL_JOUR_SHOW", hotel: "CELL_HOTEL", langue: "CELL_LANGUE" };
+  const listes = {};
+  Object.keys(cellules).forEach(k => {
+    listes[k] = [];
+    try {
+      const regle = modele && modele.getRange(DISP_CFG[cellules[k]]).getDataValidation();
+      if (!regle) return;
+      const type = regle.getCriteriaType();
+      const arg = regle.getCriteriaValues()[0];
+      let valeurs = [];
+      if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) valeurs = arg;
+      else if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) valeurs = arg.getDisplayValues().map(r => r[0]);
+      listes[k] = valeurs.map(v => String(v).trim()).filter((v, i, t) => v && t.indexOf(v) === i);
+    } catch (err) {
+      console.error("Liste « " + k + " » : " + err.message);
+    }
+  });
+  return { ok: true, listes: listes };
+}
+
 // ---------- Riders ----------
 
 // Écrit tout de suite le rider (marqué aSynchroniserSheet par l'appli) dans la fiche.

@@ -43,9 +43,53 @@ const Bureau = (() => {
     const inv = (S.inventaire || []).filter(p => !p.archive && p.cat === cat).map(p => p.nom);
     return [...new Set(inv.concat(menus))].sort((a, b) => a.localeCompare(b));
   }
+  // Listes des cellules de la fiche modèle (validation de données : scène, jour, hôtel, langue), lues une fois côté Apps Script.
+  const LANGUES = ["Français", "Anglais", "Espagnol", "Allemand", "Italien", "Portugais", "Néerlandais", "Arabe"];
+  const listeFiche = k => (S.listes && S.listes[k]) || [];
+  // Hôtels : noms seulement (liste de la fiche, sinon onglet « Infos Hotels »), pas les chambres ni les petits-déjeuners.
   function nomsHotels() {
     const d = App.donnees();
-    return [...new Set(nomsCat("HOTEL").concat(Object.keys((d && d.loges && d.loges.hotels) || {})))].sort((a, b) => a.localeCompare(b));
+    const l = listeFiche("hotel");
+    return l.length ? l : Object.keys((d && d.loges && d.loges.hotels) || {}).sort((a, b) => a.localeCompare(b));
+  }
+  function nomsScenes() {
+    const l = listeFiche("stage");
+    return l.length ? l : [...new Set((S.artistes || []).map(x => x.stage).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  }
+  // Vendredi et samedi seulement, avec les majuscules de la liste de la fiche.
+  function optsJours() {
+    const l = listeFiche("jourShow").filter(j => ["vendredi", "samedi"].indexOf(norm(j)) !== -1);
+    return [["", "—"]].concat((l.length ? l : ["Vendredi", "Samedi"]).map(j => [j, j]));
+  }
+  // Plusieurs langues possibles : cases à cocher, valeur enregistrée « Français, Anglais ».
+  function jetonsLangue(valeur) {
+    return String(valeur || "").split(/\s*(?:,|;|\/|\+|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  }
+  function htmlLangues(valeur) {
+    const choisies = jetonsLangue(valeur);
+    const base = listeFiche("langue").length ? listeFiche("langue") : LANGUES;
+    const options = base.slice();
+    choisies.forEach(c => { if (!options.some(o => norm(o) === norm(c))) options.push(c); });
+    return `<div class="large b-langues" id="b-langues"><span>Langue(s)</span><div class="b-chips">${options.map(o =>
+      `<label class="b-check"><input type="checkbox" data-b-langue value="${esc(o)}" ${choisies.some(c => norm(c) === norm(o)) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div>
+      <input type="hidden" name="langue" value="${esc(valeur)}" data-orig="${esc(valeur)}"></div>`;
+  }
+  function majLangues() {
+    const z = document.getElementById("b-langues");
+    const h = z && z.querySelector("[name=langue]");
+    if (!z) return;
+    const orig = h.dataset.orig;
+    const nouveau = document.createElement("div");
+    nouveau.innerHTML = htmlLangues(h.value);
+    z.querySelector(".b-chips").innerHTML = nouveau.querySelector(".b-chips").innerHTML;
+    h.dataset.orig = orig;
+  }
+  async function chargerListes() {
+    if (S.listes) return;
+    try {
+      const res = await App.api("listesFiche");
+      if (res.ok) { S.listes = res.listes; majSelectsArtiste(); majLangues(); }
+    } catch (err) { /* repli sur les listes locales */ }
   }
   function optionsListe(noms, valeur) {
     const l = noms.slice();
@@ -251,6 +295,7 @@ const Bureau = (() => {
     const g = S.ficheGroupe = G();
     if (!S.secours) {
       ecouteInventaireFiche(g);
+      chargerListes();
       ecoute(g, db => db.collection("riders").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.rider = docs[0] || null; S.riderCharge = true; majRider(); });
       if (aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("contacts").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.contact = docs[0] || {}; remplirContact(); });
     }
@@ -267,20 +312,28 @@ const Bureau = (() => {
     S.fiche = "nouveau";
     arreter(S.ficheGroupe);
     const g = S.ficheGroupe = G();
-    if (!S.secours) ecouteInventaireFiche(g);
+    if (!S.secours) { ecouteInventaireFiche(g); chargerListes(); }
     dessiner();
     window.scrollTo(0, 0);
   }
 
   // Quand l'inventaire arrive après le formulaire : remplit les listes loge et hôtel sans perdre le choix en cours.
   function majSelectsArtiste() {
-    [["loge", () => nomsCat("LOGE")], ["hotel", nomsHotels]].forEach(([nom, noms]) => {
+    const listes = {
+      stage: () => optionsListe(nomsScenes()), jourShow: optsJours,
+      loge: () => optionsListe(nomsCat("LOGE")), hotel: () => optionsListe(nomsHotels())
+    };
+    Object.keys(listes).forEach(nom => {
       const s = document.querySelector(`#b-form-artiste [name="${nom}"]`);
       if (!s) return;
-      const v = s.value;
       const orig = s.dataset.orig || "";
-      s.innerHTML = optionsListe(noms(), orig || v).map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");
-      s.value = v;
+      const voulu = s.value || orig;
+      let opts = listes[nom]();
+      if (voulu && !opts.some(o => norm(o[0]) === norm(voulu))) opts = opts.concat([[voulu, voulu]]);
+      const m = opts.find(o => o[0] && norm(o[0]) === norm(voulu));
+      s.innerHTML = opts.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");
+      s.value = m ? m[0] : "";
+      if (m && orig && norm(orig) === norm(m[0])) s.dataset.orig = m[0]; // même valeur, majuscules près : pas de modification
     });
   }
 
@@ -296,11 +349,11 @@ const Bureau = (() => {
     const attr = o.h24 ? ` data-h24 inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"` : "";
     // Valeur ancienne hors liste (« Vendredi ») : gardée comme option, sinon l'enregistrement l'effacerait.
     if (o.select && valeur) {
-      const proche = o.select.find(x => x[0] === valeur) || (o.jour && o.select.find(x => x[0] && norm(x[0]) === norm(valeur)));
+      const proche = o.select.find(x => x[0] === valeur) || o.select.find(x => x[0] && norm(x[0]) === norm(valeur)); // « samedi » = « Samedi »
       if (proche) valeur = proche[0]; else o.select = o.select.concat([[valeur, valeur]]);
     }
     if (o.select) return `<label>${esc(libelle)}<select name="${nom}" data-orig="${esc(valeur)}">${o.select.map(x => `<option value="${esc(x[0])}" ${x[0] === valeur ? "selected" : ""}>${esc(x[1])}</option>`).join("")}</select></label>`;
-    if (o.zone) return `<label class="large">${esc(libelle)}<textarea name="${nom}" rows="2" data-orig="${esc(valeur)}">${esc(valeur)}</textarea></label>`;
+    if (o.zone) return `<label class="large">${esc(libelle)}<textarea name="${nom}" rows="${o.lignes || 2}" data-orig="${esc(valeur)}">${esc(valeur)}</textarea></label>`;
     return `<label>${esc(libelle)}<input name="${nom}" value="${esc(valeur)}" data-orig="${esc(valeur)}"${attr}${o.liste ? ` list="${o.liste}"` : ""}></label>`;
   }
 
@@ -309,16 +362,14 @@ const Bureau = (() => {
     const [sd, sf] = dec(a.show);
     const [cd, cf] = dec(a.soundcheck);
     const d = App.donnees();
-    const jours = [["", "—"], ["vendredi", "vendredi"], ["samedi", "samedi"]];
-    const stages = [...new Set((S.artistes || []).map(x => x.stage).filter(Boolean))];
     return `<form id="b-form-artiste" data-b-artiste="${nouveau ? "" : esc(a.id)}">
       <div class="b-grille">
         ${champ("nom", "Nom", a.nom || "")}
         ${champ("pays", "Pays (pour le drapeau)", a.pays ? (PAYS.find(p => p.indexOf(a.pays) === 0) || a.pays) : "", { liste: "b-pays" })}
-        ${champ("langue", "Langue", a.langue || "")}
-        ${champ("jourShow", "Jour du show", a.jourShow || "", { select: jours, jour: true })}
-        ${champ("stage", "Scène", a.stage || "", { liste: "b-scenes" })}
-        ${champ("loge", "Loge (liste de l'inventaire)", a.loge || "", { select: optionsListe(nomsCat("LOGE"), a.loge) })}
+        ${htmlLangues(a.langue || "")}
+        ${champ("jourShow", "Jour du show", a.jourShow || "", { select: optsJours() })}
+        ${champ("stage", "Scène", a.stage || "", { select: optionsListe(nomsScenes()) })}
+        ${champ("loge", "Loge (liste de l'inventaire)", a.loge || "", { select: optionsListe(nomsCat("LOGE")) })}
         ${champ("showDebut", "Show : début", sd, { h24: true })}
         ${champ("showFin", "Show : fin", sf, { h24: true })}
         ${champ("soundDebut", "Soundcheck : début", cd, { h24: true })}
@@ -326,15 +377,14 @@ const Bureau = (() => {
         ${champ("getIn", "Get-in", a.getIn || "", { h24: true })}
         ${champ("installation", "Installation", a.installation || "", { h24: true })}
         ${champ("backstage", "Backstage", a.backstage || "", { h24: true })}
-        ${champ("hotel", "Hôtel (liste de l'inventaire)", a.hotel || "", { select: optionsListe(nomsHotels(), a.hotel) })}
+        ${champ("hotel", "Hôtel", a.hotel || "", { select: optionsListe(nomsHotels()) })}
         ${champ("vehicule", "Véhicule", a.vehicule || "")}
-        ${aRole("president", "creation-rider", "admin") ? `<span id="b-contacts" class="b-contacts">${champ("tel", "Téléphone (WhatsApp)", "")}${champ("infosContact", "Autres contacts / emails", "")}</span>` : ""}
+        ${aRole("president", "creation-rider", "admin") ? `<span id="b-contacts" class="b-contacts">${champ("tel", "Téléphone (WhatsApp)", "")}${champ("infosContact", "Autres contacts / emails", "", { zone: true, lignes: 5 })}</span>` : ""}
         ${champ("comRuns", "Commentaires runs", a.comRuns || "", { zone: true })}
         ${champ("comLoges", "Commentaires loges / cuisine", a.comLoges || "", { zone: true })}
         ${champ("autres", "Autres commentaires (allergies : à écrire aussi dans le rider)", a.autres || "", { zone: true })}
       </div>
       <datalist id="b-pays">${PAYS.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
-      <datalist id="b-scenes">${stages.map(s => `<option value="${esc(s)}">`).join("")}</datalist>
       <div class="ligne"><button class="bouton" type="submit">${nouveau ? "Créer l'artiste et sa fiche" : "Enregistrer les infos"}</button>
         ${nouveau ? `<button class="bouton gris" type="button" data-b-retour>Annuler</button>` : ""}</div>
       <div class="b-info">${nouveau ? "La fiche Google Sheets est créée à partir de l'onglet modèle." : "Enregistré dans la fiche Google Sheets et dans l'app."}</div>
@@ -905,7 +955,10 @@ const Bureau = (() => {
 
   function saisie(e) {
     const el = e.target;
-    if (el.id === "b-recherche") {
+    if (el.dataset && el.dataset.bLangue !== undefined) {
+      const z = document.getElementById("b-langues");
+      z.querySelector("[name=langue]").value = [...z.querySelectorAll("[data-b-langue]:checked")].map(c => c.value).join(", ");
+    } else if (el.id === "b-recherche") {
       S.recherche = el.value;
       const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes();
     } else if (el.id === "b-inv-recherche") { S.invFiltre = el.value; const z = $b("#b-liste"); if (z) { z.innerHTML = htmlListeInventaire(); majCompteurInv(); } }

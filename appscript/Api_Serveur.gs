@@ -92,6 +92,8 @@ function apiRouter_(req) {
       // Pages de préparation (Api_Bureau.gs)
       case "artisteEnregistrer":
         return peut("artistesEdition") ? burArtisteEnregistrer_(p) : refus;
+      case "listesFiche":
+        return peut("artistesEdition") ? burListesFiche_() : refus;
       case "riderSynchroniser":
         return peut("ridersEdition") ? burRiderSynchroniser_(p.idArtiste) : refus;
       case "inventaireImporter":

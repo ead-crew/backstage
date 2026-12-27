@@ -323,3 +323,5 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .b-form form, .b-form .b-code-modal { display: grid; gap: 10px; }
 @media (max-width: 600px) { .b-ajout { grid-template-columns: 100px 1fr 70px; } .b-grille { grid-template-columns: 1fr 1fr; } }
 .drapeau { height: 14px; vertical-align: -1px; margin-left: 4px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.b-langues > span { font-size: 12.5px; color: #656d76; }
+.b-chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0; }

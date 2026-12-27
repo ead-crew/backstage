@@ -71,10 +71,10 @@ function dispNotifier_(evt) {
   if (evt.type === "creation" || evt.type === "modif") {
     const nouveau = apres.runner !== runnerAvant;
     if (nouveau && apiCompteDuRunner_(apres.runner)) {
-      envois.push([[apiCompteDuRunner_(apres.runner).nom], "🚐 Nouveau run", resume]);
+      envois.push([[apiCompteDuRunner_(apres.runner).nom], "🚐 Nouveau run", resume, "runs"]);
     }
     if (nouveau && runnerAvant && apiCompteDuRunner_(runnerAvant)) {
-      envois.push([[apiCompteDuRunner_(runnerAvant).nom], "❌ Run retiré", resume]);
+      envois.push([[apiCompteDuRunner_(runnerAvant).nom], "❌ Run retiré", resume, "runs"]);
     }
     if (!nouveau && evt.avant && apiCompteDuRunner_(apres.runner)) {
       const annule = apres.statut === DISP_CFG.STATUT_ANNULE && evt.avant.statut !== DISP_CFG.STATUT_ANNULE;
@@ -82,7 +82,7 @@ function dispNotifier_(evt) {
         ["pu", "do"].some(c => dispParseHeure_(evt.avant[c]) !== dispParseHeure_(apres[c])) ||
         ["lieuPu", "lieuDo", "pax", "commentaire"].some(c => String(evt.avant[c]) !== String(apres[c]));
       if (annule) envois.push([[apiCompteDuRunner_(apres.runner).nom].concat(apiNomsParRole_("admin")), "🚫 Run annulé", resume]);
-      else if (change) envois.push([[apiCompteDuRunner_(apres.runner).nom], "✏️ Run modifié", resume]);
+      else if (change) envois.push([[apiCompteDuRunner_(apres.runner).nom], "✏️ Run modifié", resume, "runs"]);
     }
   }
 
@@ -102,9 +102,9 @@ function dispNotifier_(evt) {
     if (apres.statut !== "Artiste OK") apiOublierArriveeEstimee_(evt.key);
   }
 
-  envois.forEach(([noms, titre, corps]) => {
+  envois.forEach(([noms, titre, corps, onglet]) => {
     const cibles = Array.from(new Set(noms)).filter(n => n !== auteur);
-    apiNotifierSiOuvert_(cibles, titre, corps);
+    apiNotifierSiOuvert_(cibles, titre, corps, onglet);
   });
 }
 
@@ -124,9 +124,9 @@ function apiNotifsOuvertes_() {
 }
 
 // Toute notification automatique passe par ici (le bouton « Tester » appelle directement apiEnvoyerPush_).
-function apiNotifierSiOuvert_(noms, titre, corps) {
+function apiNotifierSiOuvert_(noms, titre, corps, onglet) {
   if (!noms.length || !apiNotifsOuvertes_()) return { ok: false, message: "Notifications pas encore ouvertes." };
-  return apiEnvoyerPush_(noms, titre, corps);
+  return apiEnvoyerPush_(noms, titre, corps, onglet);
 }
 
 // Qui est prévenu de l'arrivée d'un artiste : loges, cuisine, media, dispatch-run et admin (sauf le conducteur).
@@ -156,7 +156,7 @@ function apiAlerterArrivee_(cleRun, qui, runner, corps, titre) {
   }
   apiOublierArriveeEstimee_(cleRun);
   const cibles = apiNomsArrivee_(runner);
-  if (cibles.length) apiEnvoyerPush_(cibles, titre, corps);
+  if (cibles.length) apiEnvoyerPush_(cibles, titre, corps, "loges");
   return true;
 }
 
@@ -249,7 +249,7 @@ function apiRappels() {
     if (!compte || envoyes[cle] || reste <= 0 || reste > API_CFG.RAPPEL_MINUTES * 60000 || reste < API_CFG.RAPPEL_MINUTES_MIN * 60000) return;
     const minutes = Math.round(reste / 60000);
     apiEnvoyerPush_([compte.nom], "⏰ Dans " + minutes + " min",
-      "Pick-up " + r.pu + " " + dispLieuCourt_(r.lieuPu) + " → " + dispLieuCourt_(r.lieuDo) + " · " + r.artistes.map(a => a.nom).join(" + "));
+      "Pick-up " + r.pu + " " + dispLieuCourt_(r.lieuPu) + " → " + dispLieuCourt_(r.lieuDo) + " · " + r.artistes.map(a => a.nom).join(" + "), "runs");
     envoyes[cle] = r.debutMs;
   });
   props.setProperty(API_PROP_RAPPELS, JSON.stringify(envoyes));
@@ -273,12 +273,14 @@ function apiNomsParRole_(role) {
 // ENVOI FIREBASE
 // ==========================================
 
-function apiEnvoyerPush_(noms, titre, corps) {
+// onglet (facultatif) : onglet de l'appli ouvert au clic sur la notification (ex. "runs", "loges"). Un compte sans cet onglet arrive sur son premier onglet.
+function apiEnvoyerPush_(noms, titre, corps, onglet) {
   const props = PropertiesService.getScriptProperties();
   const brut = props.getProperty(API_PROP_FCM);
   if (!brut) return { ok: false, message: "Notifications pas encore configurées (menu 🚐 Dispatch)." };
   const compte = JSON.parse(brut);
   const urlAppli = props.getProperty(API_PROP_URL_APP) || "";
+  const lien = urlAppli && onglet ? urlAppli + (urlAppli.indexOf("?") === -1 ? "?" : "&") + "onglet=" + encodeURIComponent(onglet) : urlAppli;
   const acces = apiJetonFcm_(compte);
 
   const cibles = [];
@@ -298,7 +300,7 @@ function apiEnvoyerPush_(noms, titre, corps) {
         webpush: {
           headers: { Urgency: "high" },
           notification: { icon: urlAppli ? urlAppli.replace(/\/?$/, "/") + "icons/icon-192.png" : undefined, tag: titre + corps },
-          data: { lien: urlAppli }
+          data: { lien: lien, onglet: onglet || "" }
         }
       }
     })

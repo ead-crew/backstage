@@ -418,10 +418,19 @@ window.Loges = (function () {
     const a = artiste(sheet);
     const p = a && a.rider.find(x => x.ligne === ligne);
     if (!p) return;
+    // Un envoi à la fois par case : un second appui pendant l'envoi est ignoré (sinon la case clignote et deux écritures se croisent).
+    const cle = sheet + "#" + ligne;
+    if (cochesEnCours[cle]) return;
+    cochesEnCours[cle] = true;
     p.fait = !p.fait;
     rendre(racine, D);
-    await App.ecrire("cocherProduit", { sheet, ligne, etag: p.etag, fait: p.fait });
+    try {
+      await App.ecrire("cocherProduit", { sheet, ligne, etag: p.etag, fait: p.fait });
+    } finally {
+      delete cochesEnCours[cle];
+    }
   }
+  const cochesEnCours = {};
 
   function ouvrirEdition(sheet, ligne, cat) {
     const a = artiste(sheet);

@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.27-t";
+const VERSION = "2026.12.27-v";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -1259,6 +1259,25 @@ if ("serviceWorker" in navigator) {
     location.reload();
   });
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+  // Clic sur une notification alors que l'appli est déjà ouverte : le service worker demande d'ouvrir l'onglet concerné.
+  navigator.serviceWorker.addEventListener("message", e => {
+    if (e.data && e.data.type === "ouvrir-onglet") ouvrirOngletDemande(e.data.onglet);
+  });
 }
-if (A.jeton && A.moi) lancer();
-else afficherConnexion();
+
+// Ouvre l'onglet demandé par une notification, s'il existe et si le compte y a droit (sinon on ne change rien).
+function ouvrirOngletDemande(cle) {
+  if (!A.moi || !ongletsVisibles().some(o => o.cle === cle)) return;
+  A.onglet = cle;
+  localStorage.setItem("ead_onglet", cle);
+  dessinerOnglets();
+  rendre();
+}
+
+// Appli ouverte depuis une notification (« ?onglet=runs ») : l'adresse est nettoyée, l'onglet est choisi au démarrage.
+const ONGLET_DEMANDE = new URLSearchParams(location.search).get("onglet");
+if (ONGLET_DEMANDE) history.replaceState(null, "", location.pathname + location.hash);
+if (A.jeton && A.moi) {
+  if (ONGLET_DEMANDE && ongletsVisibles().some(o => o.cle === ONGLET_DEMANDE)) A.onglet = ONGLET_DEMANDE;
+  lancer();
+} else afficherConnexion();

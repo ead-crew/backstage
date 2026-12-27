@@ -15,10 +15,10 @@ Légende : `[FRONT]` = ce repo (PWA) · `[BACK]` = hors repo (Google Sheets / Ap
 - [x] [DECISION] **Noms des statuts** : ceux du code et du backend font foi : `A faire` / `En Route` / `Artiste OK` / `Terminé` / `Run annulé`.
 - [x] [DECISION] **Runs partagés (même voiture, plusieurs artistes)** : dans `RUNS`, une ligne par artiste, reliées par un identifiant de groupe (remplace « 🔗 Lier » qui copie le run dans une autre fiche).
 - [x] [DECISION] **Dépôt de référence** : `backstage/` est le dépôt déployé ; `prototype_2027/app_github/` est une ancienne copie.
-- [ ] [DECISION] **Notifications** : de fait, Firebase/FCM est déjà implémenté (activation, test, abonnement). À confirmer comme canal retenu ; CallMeBot individuel en secours éventuel. WhatsApp groupe auto = non retenu.
-- [ ] [DECISION] **Géolocalisation / “Artiste à bord”** : le partage de position existe déjà (opt-in via « Commencer mon service », envoi toutes les 2 min, mode conduite). Reste à décider : calcul ETA Maps + notification crew au passage en `Artiste OK`, qui reçoit quoi. Aujourd’hui la carte est visible par tous les rôles connectés : à confirmer.
-- [ ] [DECISION] **Fiches artistes** : garder des fiches par onglet ou passer à une fiche unique avec menu déroulant (les deux compatibles avec la vue `RUNS`).
-- [ ] [DECISION] **Rôles et vues** (à implémenter, voir §1 et §8). Vue par rôle :
+- [x] [DECISION] **Notifications** : de fait, Firebase/FCM est déjà implémenté (activation, test, abonnement). À confirmer comme canal retenu ; CallMeBot individuel en secours éventuel. WhatsApp groupe auto = non retenu. **Tranché (§0 bis) : Firebase Cloud Messaging retenu ; WhatsApp groupe auto non retenu (27/12/2026).**
+- [x] [DECISION] **Géolocalisation / “Artiste à bord”** : le partage de position existe déjà (opt-in via « Commencer mon service », envoi toutes les 2 min, mode conduite). Reste à décider : calcul ETA Maps + notification crew au passage en `Artiste OK`, qui reçoit quoi. Aujourd’hui la carte est visible par tous les rôles connectés : à confirmer. **Tranché (27/12/2026) : pas d'ETA Maps (« Artiste OK » n'envoie rien, voir §0 bis) ; alerte d'arrivée à 1 km faite au lot 5 ; carte visible par tous les rôles connectés.**
+- [x] [DECISION] **Fiches artistes** : garder des fiches par onglet ou passer à une fiche unique avec menu déroulant (les deux compatibles avec la vue `RUNS`). **Tranché (§0 bis) : une fiche = un onglet Google Sheets par artiste.**
+- [x] [DECISION] **Rôles et vues** (à implémenter, voir §1 et §8). Vue par rôle : **Tranché (§0 bis) : 8 rôles, vues additionnées, implémentés (`ONGLETS` dans `app.js`, `Api_Roles.gs`).**
   - `loges` : Riders, Carte, Moi ;
   - `runner` : Mes runs, Carte, Moi ;
   - `dispatch-run` : Dispatch ;
@@ -160,16 +160,16 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [BACK] Export « 🍽️ Repas par jour » : vérifié sur le classeur de test (PDF et Google Doc créés). Correction `expTitre_` (erreur « reading 'setHeading' ») dans `Exports_Serveur.gs`.
 
 ## 1. Fondations données & API (bloquant)
-- [ ] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`.
-- [ ] [BACK] Ajouter les colonnes calculées utiles : « ⚠️ Alertes » (runner manquant, conflit + trajet à vide, indispo, dépassement places, champ manquant) et « 💡 Runners dispo ».
-- [ ] [BACK] Règle métier : **changer une heure ne remet jamais le runner à vide** ; conflit = alerte, pas effacement.
-- [ ] [BACK] Fiches artistes : bloc runs alimenté par formule depuis `RUNS` (lecture seule, plus de synchro fragile).
-- [ ] [BACK] Importer/convertir les runs 2026 vers `RUNS` (dates réelles, revue manuelle des cas “après minuit”).
+- [x] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`. **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
+- [x] [BACK] Ajouter les colonnes calculées utiles : « ⚠️ Alertes » (runner manquant, conflit + trajet à vide, indispo, dépassement places, champ manquant) et « 💡 Runners dispo ». **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
+- [x] [BACK] Règle métier : **changer une heure ne remet jamais le runner à vide** ; conflit = alerte, pas effacement. **Fait au lot 1 : l'ancienne remise à « TODO » a été désactivée dans `code_2026`.**
+- [x] [BACK] Fiches artistes : bloc runs alimenté par formule depuis `RUNS` (lecture seule, plus de synchro fragile). **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
+- [x] [BACK] Importer/convertir les runs 2026 vers `RUNS` (dates réelles, revue manuelle des cas “après minuit”). **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).** Import 2027 fait dans Firestore (lot 1).
 - [ ] [BACK] Matrice `_Trajets` (durées) + remplissage via Google Maps ; fuseau classeur/script = Europe/Paris.
 - [x] [BACK] API Web App Apps Script (`Api_Serveur.gs` : `doPost` avec marqueur `ead-runs`, jeton de session obligatoire hors `connexion`, droits contrôlés par rôle côté serveur).
-- [ ] [FRONT/BACK] **Rôles multiples et vues par rôle** : aligner les rôles sur la matrice de §0 (`loges`, `runner`, `dispatch-run`, `creation-rider`, `admin`) ; le front calcule l’union des vues (`ONGLETS` dans `app.js` : aujourd’hui seulement `runner`, `dispatch`, `loges`, avec carte et moi pour tous) ; le serveur refuse les actions hors rôle (`Api_Comptes.gs`, `Api_Serveur.gs`). Mettre à jour la colonne Rôles de `_Comptes App` et l’affichage « Moi ».
-- [ ] [BACK] Documenter le contrat API (forme de `donnees`, champs run, rôles, codes erreur) et le faire évoluer vers des écritures par `ID Run`.
-- [ ] [FRONT] **Migration du front vers `RUNS`** (si retenu) — refonte, pas un simple alignement :
+- [x] [FRONT/BACK] **Rôles multiples et vues par rôle** : aligner les rôles sur la matrice de §0 (`loges`, `runner`, `dispatch-run`, `creation-rider`, `admin`) ; le front calcule l’union des vues (`ONGLETS` dans `app.js` : aujourd’hui seulement `runner`, `dispatch`, `loges`, avec carte et moi pour tous) ; le serveur refuse les actions hors rôle (`Api_Comptes.gs`, `Api_Serveur.gs`). Mettre à jour la colonne Rôles de `_Comptes App` et l’affichage « Moi ». **Fait (lot 1 et 2) : 8 rôles, union des vues, contrôle côté serveur.**
+- [x] [BACK] Documenter le contrat API (forme de `donnees`, champs run, rôles, codes erreur) et le faire évoluer vers des écritures par `ID Run`. **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).** Le contrat actuel est dans le code (`Api_Serveur.gs`).
+- [x] [FRONT] **Migration du front vers `RUNS`** (si retenu) — refonte, pas un simple alignement : **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
   - remplacer `key` / `etag` / `sheet` / `artistes[]` par `ID Run` (+ ID de groupe) dans `statut`, `enregistrerRun`, `ajouterRun` ;
   - supprimer la valeur spéciale `"TODO"` pour « runner à attribuer » (`dispatch.js`, `loges.js`) au profit d’un champ vide ;
   - remplacer « 🔗 Lier » (copie dans une autre fiche) par l’ajout d’un artiste au groupe ;
@@ -185,7 +185,7 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] **Statuts automatiques (lot 4)** : après « En Route », « Artiste OK » quand le runner est passé à moins de 500 m du pick-up puis reparti (> 550 m), « Terminé » **jamais automatique** : à moins de 500 m de la destination (2 positions de suite, précision ≤ 150 m), l’appli propose un bandeau « marquer Terminé ? » et le runner valide à la main. Bouton « Annuler » (pour un « Artiste OK » automatique) sur le run, mention « 🤖 auto » au dispatch (écoute des seuls runs `statutAuto == true`). Suivi interrompu (> 2 min sans position, ou appli rouverte) : l’appli **propose** au lieu de changer seule. Pas d’automatisme si pick-up et destination sont à moins de 1,1 km. ⚠️ Un statut modifié ensuite par le dispatch (API → fiche) ne retire pas l’indicateur `statutAuto` : la mention « auto » peut rester.
 - [x] [FRONT] **Mode conduite automatique (lot 4)** : appli ouverte, runner en service (hors pause), plus de 20 km/h pendant 8 s. Une ouverture par trajet ; quitté à la main, il ne se rouvre qu’après 1 min à l’arrêt. Le suivi GPS est désormais unique (`demarrerGps`) pour les statuts, la conduite et l’envoi de position.
 - [ ] [FRONT] Mode réseau faible : l’état « ✓ / ⏳ Envoi / ⚠ Hors ligne » et la consultation sur cache existent ; manque une file d’attente des écritures avec réessai.
-- [ ] [BACK] Passage en `Artiste OK` : enregistrer l’événement + calculer ETA (Maps) + notification crew (« X arrive vers HH:MM, pax, loge, alerte régime »).
+- [x] [BACK] Passage en `Artiste OK` : enregistrer l’événement + calculer ETA (Maps) + notification crew (« X arrive vers HH:MM, pax, loge, alerte régime »). **Abandonné (27/12/2026) : pas d'ETA Maps ; alerte d'arrivée à 1 km et estimation sans GPS faites au lot 5.**
 
 ## 3. Écran Dispatch (coordination)
 - [x] [FRONT] Tableau Arrivées/Départs par artiste et par jour, filtres (jour, à attribuer, alertes, recherche artiste/runner) **(existe)**.
@@ -193,28 +193,28 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] Création rapide « + Run » et « + » par colonne avec hôtel pré-rempli **(existe)**.
 - [x] [FRONT] Présence des runners connectés **(existe)**.
 - [x] [FRONT] « ✉️ runs » : texte des runs à envoyer à l’artiste (FR/EN) **(existe)**.
-- [ ] [FRONT] Lisibilité mobile : le tableau a 14 colonnes, prévoir une vue mobile compacte (ou réserver ce tableau au desktop, cf. §8).
-- [ ] [FRONT] Colonne « Départ » : le jour affiché est toujours le lendemain du show (`jourSuivant(a.jourShow)`), règle signalée comme fausse par l’analyse ; afficher le jour réel des runs de départ.
-- [ ] [BACK] Alertes et suggestions de runners calculées côté serveur : existent dans `dispatch_web` (modèle fiches), à reporter sur `RUNS`.
+- [x] [FRONT] Lisibilité mobile : le tableau a 14 colonnes, prévoir une vue mobile compacte (ou réserver ce tableau au desktop, cf. §8). **Fait (lot 3) : vue compacte sous 1024 px.**
+- [x] [FRONT] Colonne « Départ » : le jour affiché est toujours le lendemain du show (`jourSuivant(a.jourShow)`), règle signalée comme fausse par l’analyse ; afficher le jour réel des runs de départ. **Fait (lot 3) : vraie date de départ.**
+- [x] [BACK] Alertes et suggestions de runners calculées côté serveur : existent dans `dispatch_web` (modèle fiches), à reporter sur `RUNS`. **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
 
-- [ ] [FRONT/BACK] **Horaires des runs en 24 h, sans AM/PM** (00:00 à 23:59) partout : création et modification d’un run, fiches artistes, feuilles de route. Aujourd’hui le champ `<input type="time">` (`dispatch.js`) affiche AM/PM selon la langue du téléphone ou du navigateur : le remplacer par une saisie `HH:mm` validée, ou un choix par pas de 5 min. Vérifier aussi que les colonnes d’horaires du classeur ne sont pas formatées en AM/PM.
+- [x] [FRONT/BACK] **Horaires des runs en 24 h, sans AM/PM** (00:00 à 23:59) partout : création et modification d’un run, fiches artistes, feuilles de route. Aujourd’hui le champ `<input type="time">` (`dispatch.js`) affiche AM/PM selon la langue du téléphone ou du navigateur : le remplacer par une saisie `HH:mm` validée, ou un choix par pas de 5 min. Vérifier aussi que les colonnes d’horaires du classeur ne sont pas formatées en AM/PM. **Fait (lot 2) : champs `data-h24` et `hourCycle h23`. Reste à vérifier : colonnes d'horaires du classeur non formatées en AM/PM.**
 
 ## 4. Écran Loges / Cuisine / Contacts
 - [x] [FRONT] Mouvements du jour (arrivées/départs au festival) avec libellés compréhensibles **(existe)**.
 - [x] [FRONT] Fiche artiste par onglets : artiste, planning, catering, drinks, repas, matériel, loge, invités, hôtel ; contacts cliquables ; photo **(existe)**.
 - [x] [FRONT] Riders : cases « préparé », ajout/modification/suppression de produits, barre de progression par artiste **(existe)**.
 - [x] [FRONT] Cuisine : totaux du jour par produit + détail par artiste, régimes mis en avant **(existe)**.
-- [ ] [BACK] Champ dédié « allergies / régime » (structuré) : aujourd’hui le front détecte par mots-clés (`ALERTE_ALIMENTAIRE`) dans les commentaires libres, ce qui n’est pas fiable.
+- [x] [BACK] Champ dédié « allergies / régime » (structuré) : aujourd’hui le front détecte par mots-clés (`ALERTE_ALIMENTAIRE`) dans les commentaires libres, ce qui n’est pas fiable. **Abandonné (§0 bis) : les allergies restent dans les commentaires.**
 - [x] [FRONT/BACK] Statut global « loge prête » horodaté (lot 4) : bouton dans l’onglet Loge de la fiche, champs `statutLoge` / `statutLogeLe` de `artistes` (règles Firestore existantes), visible dans la liste et la fiche.
 - [x] [FRONT] **Cuisine (lot 4)** : tous les commentaires de l’artiste en entier (loges, autres infos, runs, commentaires du rider hors repas), sans filtre par mot-clé ; ouverture directe sur la cuisine pour un compte cuisine seul ; la case « préparé » est ouverte à la cuisine côté API (`cocher`).
 - [x] [FRONT/BACK] **Écran media (lot 4)** : onglet « Arrivées » (rôles media, admin), action `arrivees` : arrivés, en route, attendus, « sans run » ; aucun contact ni téléphone. L’heure des arrivés est l’heure prévue du run.
 - [x] [FRONT/BACK] **Timeline (lot 4)** : onglet « Timeline » pour tous, concerts par scène et par jour, « en ce moment », copie gardée hors ligne (action `timeline`).
-- [ ] [BACK] Corriger la génération des feuilles/documents (riders incluent MATÉRIEL, contacts propres, colonnes non décalées) — selon ce qui reste généré côté Sheets.
+- [x] [BACK] Corriger la génération des feuilles/documents (riders incluent MATÉRIEL, contacts propres, colonnes non décalées) — selon ce qui reste généré côté Sheets. **Fait (lot 3) : riders et FDR générés par le code (`Exports_Fdr.gs`), matériel inclus.**
 
 ## 5. Carte
 - [x] [FRONT] Carte Leaflet/OSM : runners en service, lieux fixes, run en cours, liste ; message clair si la carte ne charge pas **(existe)**.
 - [x] [BACK] Source des positions : partage GPS opt-in du runner pendant son service **(existe)**.
-- [ ] [FRONT] Éviter l’appel `carte` et la recréation du minuteur à chaque rafraîchissement des données quand l’onglet carte est ouvert.
+- [x] [FRONT] Éviter l’appel `carte` et la recréation du minuteur à chaque rafraîchissement des données quand l’onglet carte est ouvert. **Fait (27/12/2026) : `carte.js` ne relance plus d'appel ni de minuteur tant que la carte est affichée.**
 - [x] [FRONT] Carte rapide et hors ligne (lot 4) : Leaflet 1.9.4 dans `vendor/leaflet/` (plus d’unpkg), liste des runners (avec WhatsApp) affichée avant la carte et depuis la dernière réponse gardée, fonds de carte vus gardés par le service worker (cache `ead-tuiles`, 600 tuiles max).
 
 - [x] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Fait : « 🚄 Gare Nantes » pointe sur la Gare Sud (`47.2159774, -1.5420802`) dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`, et dans l’onglet `_Lieux`. Durées de `_Trajets` à relire lors des tests.
@@ -223,9 +223,9 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] Service worker : cache versionné, réseau d’abord, pas de cache des appels API, fallback offline du shell, rechargement auto sur nouvelle version, bouton « Recharger complètement » **(existe)**.
 - [ ] [FRONT] Tester installation PWA (Android + iOS « sur l’écran d’accueil ») et comportement standalone.
 - [x] [FRONT] Notifications push : activation, enregistrement du jeton, refus, test, alerte sonore appli ouverte **(existe)**.
-- [ ] [FRONT] Notifications : deep-link vers le run concerné au clic (aujourd’hui ouvre seulement l’appli) ; gérer la révocation.
+- [x] [FRONT] Notifications : deep-link vers le run concerné au clic (aujourd’hui ouvre seulement l’appli) ; gérer la révocation. **Fait (27/12/2026) : le clic ouvre l'onglet concerné (`runs` ou `loges`, voir `sw.js`, `ouvrirOngletDemande` dans `app.js`, paramètre `onglet` de `apiEnvoyerPush_`) ; sans droit sur cet onglet, rien ne change. Pas de lien vers le run précis. À republier dans Apps Script et à tester sur téléphone.**
 - [x] [FRONT] **Bug** : à la déconnexion, `ead_push` reste en mémoire ; sur un téléphone partagé, le compte suivant n’est pas réabonné et les notifications partent vers le compte précédent. Effacer `ead_push` à la déconnexion (et désabonner côté serveur). **Corrigé (lot 0 2027, à vérifier sur téléphone : §3 de `TESTS_MANUELS.md`).**
-- [ ] [BACK] Vérifier quels événements métier déclenchent un push (run assigné, artiste à bord, changement critique) ; l’envoi Firebase existe (`Api_Notifs.gs`).
+- [x] [BACK] Vérifier quels événements métier déclenchent un push (run assigné, artiste à bord, changement critique) ; l’envoi Firebase existe (`Api_Notifs.gs`). **Fait : règles décidées en §0 bis et codées au lot 5 (`dispNotifier_`).**
 - [x] [FRONT] UX sans notification : tout reste consultable par poll/rafraîchissement **(existe)**.
 
 ## 7. Qualité, sécurité, dette
@@ -233,7 +233,7 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] **Bug** : `Dispatch` est déclaré en `const` (pas sur `window`), donc `window.Dispatch` est toujours faux dans `app.js` : le panneau d’édition / menu dispatch reste ouvert quand on change d’onglet ou qu’on se déconnecte.
 - [x] [FRONT] **Bug** : les photos artistes (base64) (corrigé : photos gardées en mémoire pendant la session, plus dans `localStorage` ; à réévaluer si le réseau est trop lent pour les recharger, l’option Cache API reste possible) sont stockées dans `localStorage` et peuvent saturer le quota ; l’écriture de `ead_donnees` (cache hors ligne) échoue alors silencieusement. Déplacer les photos (Cache API / IndexedDB) ou limiter leur nombre.
 - [x] [FRONT] « + Run » global présélectionne le premier artiste de la liste : forcer un choix explicite.
-- [ ] [FRONT] Éviter les doubles soumissions partout (déjà fait pour l’édition dispatch et loges ; fait pour statut runner et attribution ; reste les cases « préparé »).
+- [x] [FRONT] Éviter les doubles soumissions partout (déjà fait pour l’édition dispatch et loges ; fait pour statut runner et attribution ; reste les cases « préparé »). **Fait (27/12/2026) : cases « préparé » verrouillées pendant l'envoi.**
 - [x] [FRONT] Corriger `VERSION` dans `app.js` (`2027.11.27-h`, daté dans le futur) : passée à `2026.12.21-a`.
 - [x] [FRONT] Petits tests manuels de non-régression documentés (checklist de smoke test) faute de tests auto : `TESTS_MANUELS.md`.
 - [ ] [BACK] Nettoyer `_Indispo_Runners` : lancer `reconstruireIndispoRunners` (dans `appscript/code_2026/SuggestionRunner.gs`, à lancer à la main après recopie) pour la réinscrire depuis les runs affectés. Ne jamais lancer `resetEtReinitialiserRuns` (remet tous les runners à TODO). Nettoyer aussi les incohérences de données héritées (runners orphelins/accents, valeurs 00:00 modèle, entrées `_Indispo_Runners` orphelines) — ou les rendre inoffensives côté import.
@@ -251,15 +251,15 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 ## 8. Pages desktop / admin (préparation, usage ordi)
 > Cible : bureau (écran large), pas le terrain. Peut partager la même PWA/API mais avec une navigation/ mise en page adaptée desktop. Le manifeste force aujourd’hui `orientation: portrait`.
 
-- [ ] [FRONT] Créer une navigation “Admin/Préparation” (accès réservé rôle admin/dispatch) distincte des onglets terrain.
-- [ ] [FRONT/BACK] **Onglet `creation-rider`** : créer un artiste et lancer ses riders plus simplement que dans l’onglet Riders (rôle dédié, voir §0 « Rôles et vues »).
-- [ ] [DECISION/BACK] **Inventaire** : ajouter du matériel ou d’autres objets dans l’inventaire, ou modifier l’inventaire existant ? À cadrer avant de concevoir l’onglet `creation-rider` (les riders y font référence).
-- [ ] [FRONT/BACK] **Fiche artiste en mode ordi** (rôle dispatch) : infos, horaires et **liste de ses runs modifiables** (même panneau d’édition que le dispatch, écriture dans `RUNS` par `ID Run`), bouton « + Run » pré-rempli avec l’artiste, ajout d’un artiste au groupe (run partagé). C’est, avec le dashboard dispatch, l’un des deux seuls endroits où l’on modifie les runs.
-- [ ] [FRONT/BACK] **Artistes — créer/éditer une fiche** : nom, contact, téléphone, horaires (show/soundcheck/get-in), jour, scène/loge, statut, notes.
-- [ ] [FRONT/BACK] **Riders — saisie desktop** par artiste ; la saisie mobile existe déjà dans l’onglet Loges (réutiliser `enregistrerProduit`).
-- [ ] [FRONT/BACK] **Repas — listing imprimable** par artiste et par jour : un export Google Doc/PDF existe déjà (« 🍽️ Repas par jour », `exportRepas`). Décider si on garde cet export ou si on fait une vue HTML `@media print` ; vérifier quantités apéro/plat/dessert, n° loge, heure de service, allergies.
-- [ ] [FRONT] **Runs — dashboard desktop** : vue complète du planning (tous les runs) avec filtres/tri et édition.
-- [ ] [FRONT/BACK] **Feuilles de route** : générer/ouvrir les feuilles de route (artiste/runner) depuis l’admin ; vérifier données (contacts, colonnes, horaires).
+- [x] [FRONT] Créer une navigation “Admin/Préparation” (accès réservé rôle admin/dispatch) distincte des onglets terrain. **Fait (lot 2) : onglets Accueil, Artistes, Inventaire, Todo, Comptes selon les rôles.**
+- [x] [FRONT/BACK] **Onglet `creation-rider`** : créer un artiste et lancer ses riders plus simplement que dans l’onglet Riders (rôle dédié, voir §0 « Rôles et vues »). **Fait (lot 2) : pages Artistes et riders.**
+- [x] [DECISION/BACK] **Inventaire** : ajouter du matériel ou d’autres objets dans l’inventaire, ou modifier l’inventaire existant ? À cadrer avant de concevoir l’onglet `creation-rider` (les riders y font référence). **Tranché (§0 bis) : inventaire = catalogue, sans suivi de stock ; page Inventaire faite au lot 2.**
+- [x] [FRONT/BACK] **Fiche artiste en mode ordi** (rôle dispatch) : infos, horaires et **liste de ses runs modifiables** (même panneau d’édition que le dispatch, écriture dans `RUNS` par `ID Run`), bouton « + Run » pré-rempli avec l’artiste, ajout d’un artiste au groupe (run partagé). C’est, avec le dashboard dispatch, l’un des deux seuls endroits où l’on modifie les runs. **Fait (lot 3) : runs modifiables depuis la fiche ; écriture dans Firestore (pas `RUNS`).**
+- [x] [FRONT/BACK] **Artistes — créer/éditer une fiche** : nom, contact, téléphone, horaires (show/soundcheck/get-in), jour, scène/loge, statut, notes. **Fait (lot 2) : `artisteEnregistrer`.**
+- [x] [FRONT/BACK] **Riders — saisie desktop** par artiste ; la saisie mobile existe déjà dans l’onglet Loges (réutiliser `enregistrerProduit`). **Fait (lot 2) : page rider.**
+- [x] [FRONT/BACK] **Repas — listing imprimable** par artiste et par jour : un export Google Doc/PDF existe déjà (« 🍽️ Repas par jour », `exportRepas`). Décider si on garde cet export ou si on fait une vue HTML `@media print` ; vérifier quantités apéro/plat/dessert, n° loge, heure de service, allergies. **Décision : on garde l'export « 🍽️ Repas par jour » (PDF / Google Doc), pas de vue HTML d'impression.**
+- [x] [FRONT] **Runs — dashboard desktop** : vue complète du planning (tous les runs) avec filtres/tri et édition. **Fait (lot 3) : tableau complet du dispatch à partir de 1024 px, avec filtres et édition.**
+- [x] [FRONT/BACK] **Feuilles de route** : générer/ouvrir les feuilles de route (artiste/runner) depuis l’admin ; vérifier données (contacts, colonnes, horaires). **Fait (lot 3) : FDR bilingue générée depuis le dispatch et la page Exports.**
 - [x] [FRONT/BACK] **Plaques d’immatriculation — listing imprimable** : export Google Doc/PDF « 🚗 Immatriculations » **(existe)** ; à vérifier sur données réelles.
 - [ ] [FRONT] Toutes les vues “listing” : mise en page imprimable propre (A4, en-têtes, saut de page par jour/artiste, pas d’éléments UI).
 

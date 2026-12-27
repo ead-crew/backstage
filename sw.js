@@ -1,7 +1,7 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v31";
+const CACHE = "ead-backstage-v33";
 // Fonds de carte déjà vus : cache à part (il survit aux mises à jour de l'appli), borné pour ne pas remplir le téléphone.
 const CACHE_TUILES = "ead-tuiles";
 const TUILES_MAX = 600;
@@ -64,8 +64,16 @@ self.addEventListener("fetch", e => {
 
 self.addEventListener("notificationclick", e => {
   e.notification.close();
+  // Le serveur joint l'onglet à ouvrir (data.onglet, voir apiEnvoyerPush_) ; Firebase range ces données sous FCM_MSG.
+  const d = e.notification.data || {};
+  const donnees = (d.FCM_MSG && d.FCM_MSG.data) || d;
+  const onglet = donnees.onglet || "";
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(fenetres => {
     const ouverte = fenetres.find(f => f.url.startsWith(self.registration.scope));
-    return ouverte ? ouverte.focus() : self.clients.openWindow(self.registration.scope);
+    if (ouverte) {
+      if (onglet) ouverte.postMessage({ type: "ouvrir-onglet", onglet });
+      return ouverte.focus();
+    }
+    return self.clients.openWindow(self.registration.scope + (onglet ? "?onglet=" + encodeURIComponent(onglet) : ""));
   }));
 });

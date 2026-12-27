@@ -68,8 +68,13 @@ window.Carte = (function () {
       }
       if (donnees) dessinerListe();
     }
+    else if (minuteur) {
+      // Carte déjà affichée et minuteur en route (rafraîchissement des données de l'appli) : pas de nouvel appel ni de nouveau minuteur.
+      return;
+    }
     chargerLeaflet().then(monter).then(actualiser).catch(err => {
-      document.getElementById("c-carte").innerHTML = `<div class="vide">${esc(err.message)}</div>`;
+      const zone = document.getElementById("c-carte");
+      if (zone) zone.innerHTML = `<div class="vide">${esc(err.message)}</div>`;
       actualiser();
     });
     clearInterval(minuteur);

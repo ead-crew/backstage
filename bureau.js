@@ -16,7 +16,8 @@ const Bureau = (() => {
   const S = {
     page: "", secours: false, groupe: null, artistes: null, todos: null, inventaire: null,
     riderImporte: {}, recherche: "", jourFiltre: "", fiche: null, ficheGroupe: null, rider: null, riderCharge: false, contact: null,
-    invFiltre: "", invCat: "", invArchives: false, invCourses: false, signales: null, comptes: null, erreur: ""
+    invFiltre: "", invCat: "", invArchives: false, invCourses: false, signales: null, comptes: null, erreur: "",
+    replies: {} // blocs de la fiche artiste repliés par l'utilisateur (« rider », « runs »)
   };
 
   // ---------- Outils ----------
@@ -226,6 +227,11 @@ const Bureau = (() => {
     racine2.addEventListener("input", saisie);
     racine2.addEventListener("change", saisie);
     racine2.addEventListener("submit", e => { e.preventDefault(); soumettre(e.target); });
+    // « toggle » ne remonte pas : on l'écoute en capture pour garder les blocs repliés de la fiche (Rider, Runs) après un redessin.
+    racine2.addEventListener("toggle", e => {
+      const cle = e.target.dataset && e.target.dataset.replie;
+      if (cle) S.replies[cle] = !e.target.open;
+    }, true);
     demarrer();
   }
 
@@ -526,8 +532,8 @@ const Bureau = (() => {
     return `<div class="l-tete"><button class="l-retour" data-b-retour>‹</button><span class="l-avatar grand">${esc(initiales(a.nom))}</span>
         <div><h2>${esc(a.nom)} ${drapeau(a.pays)}</h2><div class="info">${esc([a.jourShow, a.stage, a.show].filter(Boolean).join(" · "))}</div></div></div>
       <details class="bloc b-details"><summary>ℹ️ Infos de l'artiste${lecture ? " (lecture seule)" : ""}</summary>${lecture ? htmlInfosLecture(a) : htmlFormArtiste(a, false)}</details>
-      <div class="bloc"><div class="b-bloc-titre"><b>🍽️ Rider</b><span id="b-rider-compte" class="b-info"></span></div><div id="b-rider"></div></div>
-      ${S.secours ? "" : `<div class="bloc"><div class="b-bloc-titre"><b>🚐 Runs</b>${aRole("dispatch-run", "creation-rider", "admin") ? `<button class="bouton" data-b-run>➕ Run</button>` : ""}</div><div id="b-runs">${htmlRuns(a)}</div></div>`}`;
+      <details class="bloc b-details" data-replie="rider" ${S.replies.rider ? "" : "open"}><summary class="b-bloc-titre"><b>🍽️ Rider</b><span id="b-rider-compte" class="b-info"></span></summary><div id="b-rider"></div></details>
+      ${S.secours ? "" : `<details class="bloc b-details" data-replie="runs" ${S.replies.runs ? "" : "open"}><summary class="b-bloc-titre"><b>🚐 Runs</b>${aRole("dispatch-run", "creation-rider", "admin") ? `<button class="bouton" data-b-run>➕ Run</button>` : ""}</summary><div id="b-runs">${htmlRuns(a)}</div></details>`}`;
   }
 
   function htmlInfosLecture(a) {

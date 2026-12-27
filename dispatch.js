@@ -433,5 +433,5 @@ window.Dispatch = (() => {
     vue = null;
   }
 
-  return { rendre, fermer };
+  return { rendre, fermer, transportDe, commentaireAvecTransport };
 })();

@@ -739,8 +739,27 @@ const Bureau = (() => {
     const runs = ((d && d.runs) || []).filter(r => r.artistes.some(x => x.sheet === a.sheet)).sort(App.parDebut);
     if (!runs.length) return `<div class="b-info">Aucun run pour cet artiste.</div>`;
     const editable = aRole("dispatch-run", "creation-rider", "admin");
-    return runs.map(r => `<div class="l-run" ${editable ? `data-b-run-edit="${esc(r.key)}" style="cursor:pointer" title="Modifier ce run"` : ""}><b>${esc((r.jour || "").slice(0, 3))} ${esc(r.pu)}${r.do ? " → " + esc(r.do) : ""}</b>
-      <span>${esc(App.court(r.lieuPu))} → ${esc(App.court(r.lieuDo))}</span><span class="puce">${esc(r.statut || "")}${r.runner && r.runner !== "TODO" ? " · " + esc(r.runner) : ""}</span>${editable ? "<small>✏️</small>" : ""}</div>`).join("");
+    // Même présentation que les produits du rider : infos à gauche, ✏️ modifier et 🗑️ annuler à droite.
+    return runs.map(r => {
+      const t = Dispatch.transportDe(r.commentaire);
+      const annule = r.statut === "Run annulé";
+      return `<div class="b-prod b-run ${annule ? "annule" : ""}"><div class="l-run"><b>${esc((r.jour || "").slice(0, 3))} ${esc(r.pu)}${r.do ? " → " + esc(r.do) : ""}</b>
+        <span>${esc(App.court(r.lieuPu))} → ${esc(App.court(r.lieuDo))}${t ? ` · ${t.vol ? "✈️ Vol" : "🚆 Train"} ${esc(t.num)}` : ""}</span><span class="puce">${esc(r.statut || "")}${r.runner && r.runner !== "TODO" ? " · " + esc(r.runner) : ""}</span></div>
+        ${editable ? `<button class="b-icone" data-b-run-edit="${esc(r.key)}" aria-label="Modifier ce run">✏️</button>${annule ? "" : `<button class="b-icone" data-b-run-suppr="${esc(r.key)}" aria-label="Annuler ce run">🗑️</button>`}` : ""}</div>`;
+    }).join("");
+  }
+
+  // 🗑️ : le run n'est pas effacé de la fiche, il passe en « Run annulé » (le runner et l'admin sont prévenus, comme au dispatch).
+  async function annulerRun(cle) {
+    const r = ((App.donnees() || {}).runs || []).find(x => x.key === cle);
+    const a = artisteOuvert();
+    if (!r || !a) return;
+    const qui = r.artistes.length > 1 ? " Run partagé : il sera annulé pour tous les artistes de la voiture." : "";
+    if (!confirm("Annuler le run " + r.pu + " " + App.court(r.lieuPu) + " → " + App.court(r.lieuDo) + " ?" + qui)) return;
+    const champs = { sens: r.sens, jour: r.jour, pu: r.pu, do: r.do, lieuPu: r.lieuPu, lieuDo: r.lieuDo, pax: r.pax,
+      statut: "Run annulé", runner: !r.runner || r.runner === "TODO" ? "" : r.runner, commentaire: r.commentaire };
+    const res = await App.ecrire("enregistrerRun", { key: r.key, etag: r.etag, artistes: r.artistes, champs }, "Run annulé");
+    if (res.ok) { const z = document.getElementById("b-runs"); if (z) z.innerHTML = htmlRuns(a); }
   }
 
   function modalRun(edit) {
@@ -751,6 +770,7 @@ const Bureau = (() => {
     const sel = (liste, v) => liste.map(s => `<option ${s === v ? "selected" : ""}>${esc(s)}</option>`).join("");
     const runners = (d.runners || []).filter(x => x.type !== "A attribuer").map(x => x.nom);
     const vide = !r.runner || r.runner === "TODO";
+    const transp = Dispatch.transportDe(r.commentaire);
     ouvrirModal(`<form id="b-form-run"><h3>${edit ? "Modifier le run" : "Nouveau run"} · ${esc((artisteOuvert() || {}).nom)}</h3>${edit ? `<input type="hidden" name="cle" value="${esc(edit.key)}">` : ""}
       <div class="b-grille">
       <label>Sens<select name="sens">${sel(d.sens, r.sens)}</select></label>
@@ -760,18 +780,21 @@ const Bureau = (() => {
       <label>Lieu pick-up<select name="lieuPu">${lieux(r.lieuPu)}</select></label>
       <label>Lieu drop-off<select name="lieuDo">${lieux(r.lieuDo)}</select></label>
       <label>Personnes<input name="pax" placeholder="2" value="${esc(r.pax || "")}"></label>
-      ${edit ? `<label>Statut<select name="statut">${sel(d.statuts, r.statut)}</select></label>
-      <label>Runner<select name="runner"><option value="">À attribuer</option>${sel(runners, vide ? "" : r.runner)}</select></label>` : ""}
-      <label class="large">Commentaire<input name="commentaire" value="${esc(r.commentaire || "")}"></label></div>
+      <label>Statut<select name="statut">${sel(d.statuts, r.statut || d.statuts[0])}</select></label>
+      <label>Runner<select name="runner"><option value="">À attribuer</option>${sel(runners, vide ? "" : r.runner)}</select></label>
+      <label>Vol / train<select name="transType"><option value="">—</option><option value="vol" ${transp && transp.vol ? "selected" : ""}>✈️ Vol</option><option value="train" ${transp && !transp.vol ? "selected" : ""}>🚆 Train</option></select></label>
+      <label>Numéro<input name="transNum" maxlength="8" placeholder="AF1234 ou 6201" value="${esc(transp ? transp.num : "")}"></label>
+      <label class="large">Commentaire<input name="commentaire" value="${esc(transp ? Dispatch.commentaireAvecTransport(r.commentaire, "", "") : r.commentaire || "")}"></label></div>
       <div class="ligne"><button class="bouton" type="submit">${edit ? "Enregistrer" : "Ajouter le run"}</button><button class="bouton gris" type="button" data-b-fermer>Annuler</button></div>
-      <div class="b-info">${edit ? "Un run partagé est modifié pour tous les artistes de la voiture. Vol ou train : écris « Vol AF1234 » ou « Train 6201 » dans le commentaire." : "Le run est écrit dans la fiche, le runner se choisit ensuite au dispatch."}</div></form>`);
+      <div class="b-info">${edit ? "Un run partagé est modifié pour tous les artistes de la voiture. Le numéro de vol ou de train est ajouté au début du commentaire." : "Le run est écrit dans la fiche, le runner se choisit ensuite au dispatch."}</div></form>`);
   }
 
   async function enregistrerRun(f) {
     const a = artisteOuvert();
     const edit = f.cle ? ((App.donnees() || {}).runs || []).find(x => x.key === f.cle.value) : null;
     const c = { sens: f.sens.value, jour: f.jour.value, pu: f.pu.value, do: f.do.value, lieuPu: f.lieuPu.value, lieuDo: f.lieuDo.value, pax: f.pax.value,
-      statut: edit ? f.statut.value : "", runner: edit ? f.runner.value : "", commentaire: f.commentaire.value };
+      statut: f.statut.value, runner: f.runner.value,
+      commentaire: Dispatch.commentaireAvecTransport(f.commentaire.value, f.transType.value, f.transNum.value) };
     if (!H24.test(c.pu) || (c.do && !H24.test(c.do))) { App.toast("Heures au format 24 h : 14:30.", true); return; }
     if (!c.lieuPu || !c.lieuDo) { App.toast("Choisis les deux lieux.", true); return; }
     if (!a || !a.sheet) { App.toast("Fiche introuvable pour cet artiste.", true); return; }
@@ -1076,7 +1099,7 @@ const Bureau = (() => {
   // ---------- Événements ----------
 
   function clic(e) {
-    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-run-edit],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-immat-ajout],[data-b-immat-suppr]");
+    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-run-edit],[data-b-run-suppr],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-immat-ajout],[data-b-immat-suppr]");
     if (!t) return;
     const d = t.dataset;
     if ("bImmatAjout" in d) {
@@ -1105,6 +1128,7 @@ const Bureau = (() => {
     else if ("bSuppr" in d) supprimerProduit(d.bSuppr);
     else if ("bRapide" in d) { const q = document.querySelector("#b-form-ajout [name=qte]"); q.value = d.bRapide; q.focus(); }
     else if ("bCopier" in d) copierRider();
+    else if ("bRunSuppr" in d) annulerRun(d.bRunSuppr);
     else if ("bRun" in d) modalRun();
     else if ("bRunEdit" in d) { const r = ((App.donnees() || {}).runs || []).find(x => x.key === d.bRunEdit); if (r) modalRun(r); }
     else if ("bFermer" in d) fermerModal();

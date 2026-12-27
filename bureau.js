@@ -877,18 +877,24 @@ const Bureau = (() => {
     if (!S.inventaire) return `<div class="vide">Chargement…</div>`;
     const liste = inventaireFiltre();
     if (!liste.length) return `<div class="vide">${S.inventaire.length ? "Aucun produit." : "Inventaire vide : appuie sur « Synchroniser depuis l'onglet _INVENTAIRE » en bas de page."}</div>`;
+    // Les en-têtes de l'onglet _INVENTAIRE donnent les colonnes du tableau ; on les charge une fois, puis on redessine.
+    if (!S.invEntetes && !S.invEntetesDemandes) {
+      S.invEntetesDemandes = true;
+      chargerEntetes().then(() => { if (S.page === "inventaire" && S.invEntetes) { const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeInventaire(); } });
+    }
     const MAX = 250;
-    let html = "";
-    let cat = "";
-    liste.slice(0, MAX).forEach(p => {
-      if (p.cat !== cat) { cat = p.cat; html += `<div class="b-cat-titre">${esc(cat)}</div>`; }
-      html += `<div class="b-prod"><div class="b-nom"><b>${esc(p.nom)}</b><small>${esc(autresValeurs(p))}</small></div>
-        <button class="b-icone ${p.courses ? "on" : ""}" data-b-courses-produit="${esc(p.id)}" title="Liste de courses" aria-label="Liste de courses">🛒</button>
+    const e = S.invEntetes || [];
+    const valeur = (p, i) => i === 0 ? p.cat : i === 3 ? p.nom : ((p.valeurs || [])[i] || "");
+    // Colonnes : catégorie (A), nom (D), et chaque autre colonne qui a un titre et au moins une valeur dans l'inventaire.
+    let cols = e.map((h, i) => i).filter(i => i === 0 || i === 3 || (e[i] && (S.inventaire || []).some(p => valeur(p, i))));
+    if (!e.length) cols = [0, 3];
+    const titre = i => i === 0 ? (e[0] || "Catégorie") : i === 3 ? (e[3] || "Produit") : e[i];
+    const lignes = liste.slice(0, MAX).map(p => `<tr class="${p.archive ? "archive" : ""}">${cols.map(i => `<td${i === 3 ? ` class="nom"` : ""}>${esc(valeur(p, i))}</td>`).join("")}
+      <td class="actions"><button class="b-icone ${p.courses ? "on" : ""}" data-b-courses-produit="${esc(p.id)}" title="Liste de courses" aria-label="Liste de courses">🛒</button>
         <button class="b-icone" data-b-produit-modifier="${esc(p.id)}" title="Modifier" aria-label="Modifier">✏️</button>
-        <button class="b-icone" data-b-archiver="${esc(p.id)}" title="${p.archive ? "Restaurer" : "Archiver"}" aria-label="${p.archive ? "Restaurer" : "Archiver"}">${p.archive ? "♻️" : "🗄️"}</button></div>`;
-    });
-    if (liste.length > MAX) html += `<div class="b-info">${liste.length - MAX} produits de plus : affine la recherche.</div>`;
-    return html;
+        <button class="b-icone" data-b-archiver="${esc(p.id)}" title="${p.archive ? "Restaurer" : "Archiver"}" aria-label="${p.archive ? "Restaurer" : "Archiver"}">${p.archive ? "♻️" : "🗄️"}</button></td></tr>`).join("");
+    return `<div class="b-tableau"><table class="b-table"><thead><tr>${cols.map(i => `<th>${esc(titre(i))}</th>`).join("")}<th></th></tr></thead><tbody>${lignes}</tbody></table></div>` +
+      (liste.length > MAX ? `<div class="b-info">${liste.length - MAX} produits de plus : affine la recherche.</div>` : "");
   }
 
   // Colonnes autres que catégorie et nom, en une ligne (fournisseur, prix…).
@@ -995,7 +1001,7 @@ const Bureau = (() => {
 
   function htmlTodo() {
     if (S.secours) return indispoSecours();
-    return `<form class="b-ajout" id="b-form-todo"><input name="texte" placeholder="Nouvelle tâche…" maxlength="300" required><button class="bouton" type="submit">Ajouter</button></form>
+    return `<form class="b-ajout b-ajout-todo" id="b-form-todo"><input name="texte" placeholder="Nouvelle tâche…" maxlength="300" required><button class="bouton" type="submit">Ajouter</button></form>
       <div id="b-liste" class="b-liste">${htmlListeTodo()}</div>`;
   }
 
@@ -1031,6 +1037,8 @@ const Bureau = (() => {
     const res = await appel("comptesListe", {});
     if (!S.groupe || S.page !== "comptes") return;
     S.comptes = res.ok ? res : { erreur: res.message || "Chargement impossible." };
+    // Ordre alphabétique (sans tenir compte des accents ni des majuscules). Le tri se fait ici une fois : l'affichage et les boutons utilisent le même ordre.
+    if (res.ok && Array.isArray(res.comptes)) res.comptes.sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr", { sensitivity: "base" }));
     dessiner();
   }
 

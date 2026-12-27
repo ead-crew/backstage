@@ -333,6 +333,16 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .b-qte span, .b-qte-fixe { min-width: 28px; text-align: center; font-weight: 700; }
 .b-run > .l-run { flex: 1; min-width: 0; padding: 0; }
 .b-run.annule { opacity: .6; }
+/* Inventaire en tableau (comme l'onglet _INVENTAIRE) : défilement dans le cadre, en-têtes qui restent visibles. */
+.b-tableau { overflow: auto; max-height: 70vh; background: #fff; border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.b-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.b-table th, .b-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid #eceef1; border-right: 1px solid #f0f1f3; white-space: nowrap; }
+.b-table th { position: sticky; top: 0; background: #f3f4f6; font-size: 12.5px; color: #424a53; z-index: 1; }
+.b-table tbody tr:nth-child(even) { background: #fafbfc; }
+.b-table tbody tr:hover { background: #eef4ff; }
+.b-table td.nom { font-weight: 600; }
+.b-table tr.archive td { opacity: .6; }
+.b-table td.actions { white-space: nowrap; text-align: right; border-right: 0; }
 .b-icone { border: 0; background: none; cursor: pointer; font-size: 17px; padding: 4px 6px; opacity: .75; }
 .b-icone.on { opacity: 1; background: #dafbe1; border-radius: 8px; }
 .b-copie { margin-top: 12px; }
@@ -344,6 +354,9 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .b-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .b-code { font-size: 38px; font-weight: 800; letter-spacing: .15em; text-align: center; background: #f2f3f5; border-radius: 10px; padding: 12px; margin: 8px 0; }
 .b-todo-ligne { padding: 4px 0; }
+/* Todo : champ de texte large, bouton « Ajouter » compact (l'inverse de la grille des produits du rider). */
+.b-ajout.b-ajout-todo { grid-template-columns: 1fr auto; }
+.b-ajout-todo .bouton { padding-left: 14px; padding-right: 14px; width: auto; }
 .b-fond { position: fixed; z-index: 30; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 12px; }
 .b-form { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 14px; padding: 16px; display: grid; gap: 10px; box-sizing: border-box; }
 .b-form h3 { margin: 0; font-size: 16px; }

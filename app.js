@@ -583,7 +583,20 @@ function demanderStatut(key, statut) {
   if (!r || r.statut === statut) return;
   const rang = s => ETAPES.findIndex(e => e[0] === s);
   if (rang(statut) < rang(r.statut) && !confirm("Revenir à « " + statut + " » ? Le run repasse à une étape précédente pour tout le monde.")) return;
-  appliquerStatut(key, statut);
+  if (statut === "En Route") departRun(key, statut);
+  else appliquerStatut(key, statut);
+}
+
+// « Départ » : le runner passe en service (fin de la pause ou début du service si besoin), le run passe « En Route »
+// et le mode conduite s'ouvre tout de suite.
+async function departRun(key, statut) {
+  const e = monEtat();
+  if (!e.service) await ecrire("geoService", { actif: true });
+  else if (e.pause) await ecrire("geoPause", { pause: false });
+  if (!monEtat().service || monEtat().pause) { toast("Impossible de passer en service : réessaie.", true); return; }
+  const ok = await appliquerStatut(key, statut);
+  if (ok === false) return;
+  if (monEtat().service && !monEtat().pause) ouvrirConduite();
 }
 
 function rendreRunner() {

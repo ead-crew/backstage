@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.27-s";
+const VERSION = "2026.12.27-t";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -24,7 +24,9 @@ const ONGLETS = [
   { cle: "runs", roles: ["runner"], icone: "🚐", nom: "Mes runs" },
   { cle: "dispatch", roles: ["dispatch-run", "admin"], icone: "🗂️", nom: "Dispatch" },
   { cle: "loges", roles: ["loges", "cuisine", "president", "creation-rider", "dispatch-run", "admin"], icone: "🎪", nom: "Loges" },
+  { cle: "media", roles: ["media", "admin"], icone: "📸", nom: "Arrivées" },
   { cle: "exports", roles: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"], icone: "🖨️", nom: "Exports" },
+  { cle: "timeline", roles: null, icone: "🎶", nom: "Timeline" },
   { cle: "carte", roles: null, icone: "🗺️", nom: "Carte" },
   { cle: "moi", roles: null, icone: "👤", nom: "Moi" }
 ];
@@ -384,6 +386,9 @@ function seDeconnecter(expiree) {
   clearInterval(GEO.minuteur);
   GEO.minuteur = null;
   fermerConduite();
+  arreterGps();
+  Terrain.reinitialiser();
+  if (window.Loges && Loges.arreter) Loges.arreter();
   if (window.Dispatch) Dispatch.fermer();
   if (window.Carte) Carte.fermer();
   if (window.Bureau) Bureau.fermer();
@@ -428,11 +433,14 @@ function rendre() {
   if (A.onglet !== "dispatch" && window.Dispatch) Dispatch.fermer();
   if (A.onglet !== "loges" && window.Loges) Loges.fermer();
   if (A.onglet !== "carte" && window.Carte) Carte.fermer();
+  if (A.onglet !== "timeline" && A.onglet !== "media" && window.Terrain) Terrain.fermer();
   if (window.Bureau && !Bureau.pages.includes(A.onglet)) Bureau.fermer();
   if (window.Bureau && Bureau.pages.includes(A.onglet)) Bureau.rendre($("#vue"), A.onglet);
   else if (A.onglet === "runs") rendreRunner();
   else if (A.onglet === "loges") Loges.rendre($("#vue"), A.donnees);
   else if (A.onglet === "exports") rendreExports();
+  else if (A.onglet === "timeline") Terrain.rendreTimeline($("#vue"));
+  else if (A.onglet === "media") Terrain.rendreMedia($("#vue"));
   else if (A.onglet === "carte") Carte.rendre($("#vue"));
   else if (A.onglet === "dispatch") Dispatch.rendre($("#vue"), A.donnees, A.presence || []);
   else rendreMoi();
@@ -467,6 +475,8 @@ function runFsVersApp(d) {
     lieuDo: d.lieuDo || "",
     pax: d.pax ? String(d.pax) : "",
     statut: d.statut || "",
+    statutAuto: !!d.statutAuto,       // statut passé par le GPS (bouton Annuler, mention « auto » au dispatch)
+    statutAvant: d.statutAvant || "",
     runner: d.runner || "",
     commentaire: d.commentaire || "",
     artistes: (d.artistes || []).map(a => ({ nom: a.nom || "", sheet: a.sheet || "", idArtiste: a.idArtiste || "" })),
@@ -527,22 +537,27 @@ function lignesArtistes(r, annule) {
       `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Message WhatsApp à ${esc(a.nom)}" title="Message WhatsApp">${ICONE_SMS}</a>` +
       `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Appel WhatsApp à ${esc(a.nom)}" title="Appel WhatsApp">${ICONE_TEL}</a>` +
       `</span>` : "";
-    return `<div class="rartiste"><span class="rinfo">🎤 <b>${esc(a.nom)}</b></span>${actions}</div>`;
+    // Photo, nom et drapeau (artiste non français) : repérer la bonne personne au pick-up (terrain.js).
+    return `<div class="rartiste"><span class="rinfo">${Terrain.avatarHtml(a)} <b>${esc(a.nom)}</b> <span data-t-flag="${esc(a.idArtiste || "")}">${Terrain.drapeauHtml(a.idArtiste || "")}</span></span>${actions}</div>`;
   }).join("");
 }
 
 // Le statut est écrit dans Firestore ; Apps Script le reporte dans la fiche (tout de suite, ou au passage des 5 min).
-async function changerStatutFs(key, statut) {
+// opts.auto : changement fait par le GPS (marqué « statutAuto », avec le statut d'avant pour le bouton Annuler).
+// Renvoie true quand l'écriture est confirmée (ou gardée sur le téléphone hors ligne), false sinon.
+async function changerStatutFs(key, statut, opts) {
+  opts = opts || {};
   const r = (A.runsFs || []).find(x => x.key === key);
-  if (!r || r.statut === statut) return;
+  if (!r || r.statut === statut) return false;
   const db = await firestoreOuvert().catch(() => null);
-  if (!db) { toast("Firestore non connecté : statut non enregistré", true); return; }
+  if (!db) { toast("Firestore non connecté : statut non enregistré", true); return false; }
   // On n'attend pas le serveur : hors ligne, l'écriture reste sur le téléphone et part au retour du réseau.
   // L'écran se met à jour tout de suite (le cache local compte la modification).
   // aSynchroniserSheet : Apps Script reportera le statut dans la fiche (tout de suite, ou au passage des 5 min).
-  Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString(), aSynchroniserSheet: true }).then(
+  Donnees.mettreAJour("runs/" + key, { statut, statutMajPar: A.moi.runner, statutMajLe: new Date().toISOString(), aSynchroniserSheet: true,
+    statutAuto: !!opts.auto, statutAvant: opts.auto ? opts.avant || r.statut : "" }).then(
     () => {
-      toast("Statut enregistré : " + statut);
+      if (!opts.auto) toast("Statut enregistré : " + statut);
       // Demande immédiate de synchro vers la fiche. Hors ligne ou en erreur, le passage des 5 min rattrape.
       api("synchroRun", { key }).catch(() => {});
       // Un runner qui part sur un run n'est plus en pause (comme dans l'API).
@@ -554,6 +569,21 @@ async function changerStatutFs(key, statut) {
     err => toast("Firestore : " + err.message, true)
   );
   if (!navigator.onLine) toast("Hors ligne : statut gardé sur le téléphone, envoi au retour du réseau");
+  return true;
+}
+
+// Point d'entrée de terrain.js : même chemin que les boutons (Firestore, sinon API en mode secours).
+function appliquerStatut(key, statut, opts) {
+  return runsFirestoreActifs() ? changerStatutFs(key, statut, opts) : changerStatut(key, statut, opts);
+}
+
+// Revenir à une étape précédente demande confirmation (un appui par erreur ne doit pas défaire un run).
+function demanderStatut(key, statut) {
+  const r = runsDuRunner().find(x => x.key === key);
+  if (!r || r.statut === statut) return;
+  const rang = s => ETAPES.findIndex(e => e[0] === s);
+  if (rang(statut) < rang(r.statut) && !confirm("Revenir à « " + statut + " » ? Le run repasse à une étape précédente pour tout le monde.")) return;
+  appliquerStatut(key, statut);
 }
 
 function rendreRunner() {
@@ -578,6 +608,7 @@ function rendreRunner() {
   }
   if (finis.length) html += `<details class="finis"><summary>Terminés et annulés (${finis.length})</summary>${finis.map(r => carteRunner(r, false)).join("")}</details>`;
   $("#vue").innerHTML = html;
+  Terrain.hydrater($("#vue"));
 }
 
 // Vol ou train noté dans le commentaire du run (« Vol AF1234 », « Train 6201 ») : même règle que dispatch.js et Exports_Fdr.gs.
@@ -610,21 +641,26 @@ function carteRunner(r, grande) {
     ${transportDe(r.commentaire) ? lienTransport(transportDe(r.commentaire)) : ""}
     ${r.commentaire ? `<div class="rcom">💬 ${esc(r.commentaire)}</div>` : ""}
     ${etapes}
+    ${annule ? "" : Terrain.badgeAuto(r)}
   </div>`;
 }
 
-async function changerStatut(key, statut) {
+// Mode secours : l'API ne garde pas l'indicateur « auto » ; terrain.js se souvient du statut d'avant sur le téléphone.
+async function changerStatut(key, statut, opts) {
   const r = A.donnees.runs.find(x => x.key === key);
-  if (!r || r.statut === statut || STATUTS_EN_ENVOI.has(key)) return;
+  if (!r || r.statut === statut || STATUTS_EN_ENVOI.has(key)) return false;
   STATUTS_EN_ENVOI.add(key);
   const avant = r.statut;
   r.statut = statut;
   rendre();
+  let ok = false;
   try {
     const res = await ecrire("statut", { key: r.key, artistes: r.artistes, statut });
     if (!res.ok) r.statut = avant;
+    ok = !!res.ok;
     if (res.repris) toast("Pause terminée : tu es de nouveau en service 🟢");
     envoyerPosition();
+    return ok;
   } finally {
     STATUTS_EN_ENVOI.delete(key);
   }
@@ -701,20 +737,29 @@ function ouvrirConduite() {
   CONDUITE.ouvert = true;
   CONDUITE.dernierEnvoi = 0;
   garderEcranAllume();
-  if ("geolocation" in navigator && CONDUITE.suivi === null) {
-    CONDUITE.suivi = navigator.geolocation.watchPosition(p => {
-      if (Date.now() - CONDUITE.dernierEnvoi < (A.donnees.geoConduiteSecondes || 45) * 1000) return;
-      CONDUITE.dernierEnvoi = Date.now();
-      transmettrePosition(p);
-    }, erreurPosition, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
-  }
+  demarrerGps();
   rendreConduite();
+}
+
+// Un seul suivi GPS pour toute l'appli, tant que le runner est en service et que l'appli est ouverte :
+// il nourrit les statuts automatiques et le mode conduite automatique (terrain.js) et, en mode conduite, l'envoi de la position.
+function demarrerGps() {
+  if (CONDUITE.suivi !== null || !("geolocation" in navigator)) return;
+  CONDUITE.suivi = navigator.geolocation.watchPosition(p => {
+    if (window.Terrain) Terrain.surPosition(p);
+    if (!CONDUITE.ouvert || Date.now() - CONDUITE.dernierEnvoi < (A.donnees.geoConduiteSecondes || 45) * 1000) return;
+    CONDUITE.dernierEnvoi = Date.now();
+    transmettrePosition(p);
+  }, erreurPosition, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+}
+
+function arreterGps() {
+  if (CONDUITE.suivi !== null) navigator.geolocation.clearWatch(CONDUITE.suivi);
+  CONDUITE.suivi = null;
 }
 
 function fermerConduite() {
   CONDUITE.ouvert = false;
-  if (CONDUITE.suivi !== null) navigator.geolocation.clearWatch(CONDUITE.suivi);
-  CONDUITE.suivi = null;
   if (CONDUITE.verrou) CONDUITE.verrou.release().catch(() => {});
   CONDUITE.verrou = null;
   const el = document.getElementById("conduite");
@@ -737,6 +782,7 @@ function rendreConduite() {
   el.innerHTML = `<div class="conduite-tete"><b>🚗 Mode conduite</b><button class="bouton gris" data-conduite="0">Quitter</button></div>
     <div class="conduite-etat"><small>${esc(ecran)}</small><small>${esc(textePosition())}</small></div>
     ${runs.length ? carteRunner(runs[0], true) : `<div class="vide">Aucun run en cours.</div>`}`;
+  Terrain.hydrater(el);
 }
 
 function suivrePosition() {
@@ -744,11 +790,14 @@ function suivrePosition() {
   if (actif && !GEO.minuteur) {
     GEO.minuteur = setInterval(envoyerPosition, (A.donnees.geoEnvoiSecondes || 120) * 1000);
     envoyerPosition();
+    if (A.moi.runner) Terrain.demarrer();
   } else if (!actif && GEO.minuteur) {
     clearInterval(GEO.minuteur);
     GEO.minuteur = null;
     GEO.dernier = 0;
   }
+  if (actif && A.moi.roles.indexOf("runner") !== -1) demarrerGps();
+  else arreterGps();
 }
 
 async function changerService(actif) {
@@ -1028,8 +1077,7 @@ document.addEventListener("click", e => {
   }
   const statut = e.target.closest("[data-statut]");
   if (statut) {
-    if (runsFirestoreActifs()) changerStatutFs(statut.dataset.key, statut.dataset.statut);
-    else changerStatut(statut.dataset.key, statut.dataset.statut);
+    demanderStatut(statut.dataset.key, statut.dataset.statut);
     return;
   }
   const service = e.target.closest("[data-service]");
@@ -1059,7 +1107,11 @@ document.addEventListener("click", e => {
   const alerteOk = e.target.closest("[data-alerte-ok]");
   if (alerteOk) { alerteOk.closest(".alerte-direct").remove(); return; }
   const conduite = e.target.closest("[data-conduite]");
-  if (conduite) { if (conduite.dataset.conduite === "1") ouvrirConduite(); else fermerConduite(); return; }
+  if (conduite) {
+    if (conduite.dataset.conduite === "1") ouvrirConduite();
+    else { Terrain.conduiteQuittee(); fermerConduite(); } // quitté à la main : ne se rouvre pas seul pendant ce trajet
+    return;
+  }
   if (e.target.closest("#conduite")) garderEcranAllume();
 });
 document.addEventListener("visibilitychange", () => {
@@ -1073,6 +1125,13 @@ window.App = {
   api, ecrire, toast, esc, court, jourFestival, parDebut, whatsapp, heureCourte, firestoreOuvert, secoursActif,
   moi: () => A.moi,
   donnees: () => A.donnees,
+  // Pour terrain.js (statuts automatiques, mode conduite automatique)
+  runsRunner: () => (A.moi && A.moi.runner && A.donnees ? runsDuRunner() : []),
+  appliquerStatut,
+  serviceActif: () => !!(A.donnees && monEtat().service),
+  enPause: () => !!monEtat().pause,
+  conduiteOuverte: () => CONDUITE.ouvert,
+  ouvrirConduite,
   rafraichir,
   aRole: (...roles) => !!(A.moi && roles.some(r => A.moi.roles.indexOf(r) !== -1)),
   aller: cle => { A.onglet = cle; localStorage.setItem("ead_onglet", cle); dessinerOnglets(); rendre(); window.scrollTo(0, 0); }

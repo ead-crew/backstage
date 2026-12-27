@@ -1,4 +1,4 @@
-# Checklist de tests manuels — EAD Backstage
+﻿# Checklist de tests manuels — EAD Backstage
 
 Tests à faire à la main (pas de suite automatisée). À passer après chaque lot, et entièrement avant le gel du 9 juillet 2027.
 Cocher `[x]` quand le point est vérifié. Noter la date, l'appareil (Android / iPhone / ordinateur) et le compte utilisé.
@@ -69,3 +69,18 @@ Ordinateur, classeur 2026 (copie de test).
 
 - [ ] Noter les anomalies dans `TODO.md` (section concernée) avec la date et l'appareil.
 - [ ] Les points qui échouent bloquent le gel du 9 juillet 2027 jusqu'à correction.
+
+## Lot 4 : terrain (à faire sur téléphones réels, en juillet)
+- [ ] Mes runs : photo et nom de l'artiste ; drapeau seulement pour un artiste non français (pays renseigné dans sa fiche) ; photo toujours là après passage en mode avion.
+- [ ] Appuyer sur une étape déjà faite : confirmation « Revenir à … ? ».
+- [ ] Statuts automatiques (Android et iPhone, appli ouverte) : « En Route », rester près du pick-up, repartir → « Artiste OK » tout seul, mention « 🤖 Statut passé automatiquement » ; arriver à moins de 500 m de la destination → « Terminé ».
+- [ ] Bouton « Annuler » : retour au statut d'avant, et la transition ne se refait pas seule.
+- [ ] Dispatch : mention « 🤖 auto » sur le run.
+- [ ] Suivi interrompu (appli fermée puis rouverte après être reparti) : bandeau « passer à … ? », Oui / Non, aucun changement seul.
+- [ ] Mode conduite : s'ouvre seul après quelques secondes à plus de 20 km/h, une seule fois ; « Quitter » le ferme et il ne se rouvre pas pendant le trajet.
+- [ ] Carte : la liste des runners s'affiche tout de suite ; carte et fonds déjà vus visibles en mode avion ; bouton WhatsApp par runner.
+- [ ] Timeline : concerts par scène, « en ce moment » juste, visible en mode avion après une première ouverture.
+- [ ] Cuisine : tous les commentaires de l'artiste en entier (y compris sans mot-clé), case « préparé » cochable par un compte cuisine.
+- [ ] Loges : « Loge prête » horodaté, visible par un autre compte.
+- [ ] Media (compte sans autre rôle) : artistes arrivés / en route / sans run, aucun téléphone ni contact nulle part.
+- [ ] Règles Firestore : `npm test` (runner : statutAuto / statutAvant autorisés, autre champ refusé) et `npm run test:terrain`.

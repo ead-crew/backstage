@@ -1,8 +1,11 @@
 /* Écran loges : arrivées/départs du jour, riders artistes (cases « préparé », ajout / modification), cuisine, contacts. */
 window.Loges = (function () {
-  const S = { vue: localStorage.getItem("ead_loges_vue") || "artistes", jour: "", artiste: "", onglet: "artiste", edition: null };
+  const S = { vue: localStorage.getItem("ead_loges_vue") || "", jour: "", artiste: "", onglet: "artiste", edition: null };
   let D = null;
   let racine = null;
+  let actif = false; // l'écran Loges est affiché (le conteneur #vue sert à tous les onglets)
+  const LOGE = {};   // id du document artiste -> { statut, le } : « loge prête », lu en direct dans Firestore
+  let LOGE_STOP = null;
   const esc = s => App.esc(s);
   const court = l => App.court(l);
 
@@ -109,11 +112,73 @@ window.Loges = (function () {
     }
   }
 
+  // ---------- Loge prête (horodatée) ----------
+  // Stockée dans la fiche artiste de Firestore (statutLoge, statutLogeLe) ; seuls ces deux champs sont ouverts aux loges.
+
+  const docId = a => String(a.idArtiste || "").trim().replace(/\//g, "-");
+  const logePrete = a => !!(LOGE[docId(a)] && LOGE[docId(a)].statut === "Prête");
+  function logeHeure(a) {
+    const le = LOGE[docId(a)] && LOGE[docId(a)].le;
+    const d = le ? new Date(le) : null;
+    return d && !isNaN(d) ? App.heureCourte(d) : "";
+  }
+  function logeBadge(a) {
+    return logePrete(a) ? `<span class="l-loge-prete">🚪 Loge prête${logeHeure(a) ? " · " + logeHeure(a) : ""}</span>` : "";
+  }
+
+  async function suivreLoges() {
+    if (LOGE_STOP || App.secoursActif()) return;
+    LOGE_STOP = "attente";
+    try {
+      const db = await App.firestoreOuvert();
+      if (!db) { LOGE_STOP = null; return; }
+      LOGE_STOP = Donnees.ecouter(db.collection("artistes"), snap => {
+        snap.documents.forEach(x => { LOGE[x.id] = { statut: x.statutLoge || "", le: x.statutLogeLe || "" }; });
+        if (actif && racine && racine.isConnected && D) rendre(racine, D);
+      }, () => {});
+    } catch (err) {
+      LOGE_STOP = null;
+    }
+  }
+
+  async function basculerLoge(sheet) {
+    const a = artiste(sheet);
+    if (!a || !a.idArtiste) return;
+    const prete = logePrete(a);
+    const champs = prete ? { statutLoge: "", statutLogeLe: "" } : { statutLoge: "Prête", statutLogeLe: new Date().toISOString() };
+    try {
+      if (!(await App.firestoreOuvert())) throw new Error("Firestore non connecté");
+      LOGE[docId(a)] = { statut: champs.statutLoge, le: champs.statutLogeLe }; // affiché tout de suite, même hors ligne
+      rendre(racine, D);
+      await Donnees.mettreAJour("artistes/" + docId(a), champs);
+      App.toast(prete ? "Loge repassée à « pas prête »" : "Loge prête 🚪 " + App.heureCourte(new Date()));
+    } catch (err) {
+      LOGE[docId(a)] = { statut: prete ? "Prête" : "", le: "" };
+      rendre(racine, D);
+      App.toast("Loge : " + err.message, true);
+    }
+  }
+
+  function arreter() {
+    if (LOGE_STOP && typeof LOGE_STOP === "function") LOGE_STOP();
+    LOGE_STOP = null;
+    Object.keys(LOGE).forEach(k => delete LOGE[k]);
+  }
+
+  function fermer() {
+    actif = false;
+    fermerEdition();
+  }
+
   // ---------- Rendu ----------
 
   function rendre(conteneur, donnees) {
     racine = conteneur;
     D = donnees;
+    actif = true;
+    // Cuisine seule : elle ouvre directement sur les repas du jour.
+    if (!S.vue) S.vue = App.aRole("loges", "president", "creation-rider", "dispatch-run", "admin") ? "artistes" : "cuisine";
+    suivreLoges();
     if (S.artiste && !artiste(S.artiste)) S.artiste = "";
     if (!S.jour || !D.jours.some(j => j.date === S.jour)) S.jour = jourParDefaut();
     if (S.vue === "artistes" && S.artiste) { rendreFiche(); return; }
@@ -169,6 +234,7 @@ window.Loges = (function () {
         ${avatar(a, "petit")}
         <span class="l-a-texte"><b>${esc(a.nom)}${alerte ? ` <span class="l-alerte" title="Régime / allergie">⚠️</span>` : ""}</b>
           <small>${esc([a.stage, a.loge && "Loge " + a.loge, a.show && "Show " + a.show].filter(Boolean).join(" · "))}</small>
+          ${logeBadge(a) ? `<small>${logeBadge(a)}</small>` : ""}
           ${items.length ? `<span class="l-barre"><i style="width:${Math.round(100 * faits / items.length)}%"></i></span>
           <small>${faits}/${items.length} prêts</small>` : `<small>Pas de rider</small>`}</span>
       </button>`;
@@ -184,7 +250,8 @@ window.Loges = (function () {
         <button class="l-retour" data-l-retour aria-label="Retour">‹</button>
         ${avatar(a, "grand")}
         <div><h2>${esc(a.nom)}</h2>
-          <div class="info">${esc([j ? j.court : a.jourShow, a.stage].filter(Boolean).join(" · "))}${a.loge ? ` · <b>Loge ${esc(a.loge)}</b>` : ""}</div></div>
+          <div class="info">${esc([j ? j.court : a.jourShow, a.stage].filter(Boolean).join(" · "))}${a.loge ? ` · <b>Loge ${esc(a.loge)}</b>` : ""}</div>
+          ${logeBadge(a) ? `<div class="info">${logeBadge(a)}</div>` : ""}</div>
       </div>
       <div class="l-onglets">${ONGLETS_FICHE.map(o => {
         const n = compte(o);
@@ -253,6 +320,11 @@ window.Loges = (function () {
     const faits = liste.filter(p => p.fait).length;
     let html = "";
     if (o.cle === "LOGE" && a.loge) html += `<div class="bloc l-grosse-info">Loge <b>${esc(a.loge)}</b></div>`;
+    if (o.cle === "LOGE") {
+      const prete = logePrete(a);
+      html += `<div class="bloc l-loge ${prete ? "prete" : ""}">${prete ? logeBadge(a) : `<span class="l-loge-attente">Loge pas encore prête</span>`}
+        ${App.aRole("loges", "admin", "president", "creation-rider") ? `<button class="bouton ${prete ? "gris" : ""}" data-l-loge="${esc(a.sheet)}">${prete ? "↩️ Remettre « pas prête »" : "✅ Loge prête"}</button>` : ""}</div>`;
+    }
     if (liste.length) html += `<div class="l-compte">${faits}/${liste.length} prêts</div>`;
     html += liste.map(p => ligneProduit(a, p, o.cats.length > 1)).join("") || vide("Rien de demandé.");
     html += `<button class="bouton gris l-ajout" data-l-ajout="${esc(o.cats[0])}">+ Ajouter</button>`;
@@ -294,6 +366,15 @@ window.Loges = (function () {
   }
   const repasDuJour = a => a.rider.filter(p => p.cat === "REPAS" && jourRepas(a, p) === S.jour);
 
+  // Tous les commentaires de l'artiste, en entier et sans filtre : une allergie peut être écrite n'importe où.
+  // Le rouge sert seulement à attirer l'œil quand un mot-clé alimentaire est reconnu ; rien n'est caché sinon.
+  function commentairesCuisine(a) {
+    const champs = [["Commentaire loges", a.comLoges], ["Autres infos", a.autres], ["Commentaire runs", a.comRuns]].filter(x => x[1]);
+    const lignes = a.rider.filter(p => p.cat !== "REPAS" && p.com).map(p => `${p.cat} · ${p.produit} : ${p.com}`);
+    if (lignes.length) champs.push(["Commentaires du rider (hors repas)", lignes.join("\n")]);
+    return champs.map(([titre, v]) => `<div class="l-regime ${ALERTE_ALIMENTAIRE.test(v) ? "" : "calme"}"><small>${esc(titre)}</small>${texte(v)}</div>`).join("");
+  }
+
   function cuisineHtml() {
     const artistes = D.artistes.filter(a => repasDuJour(a).length)
       .sort((a, b) => minutes(a.backstage || a.show) - minutes(b.backstage || b.show));
@@ -314,9 +395,8 @@ window.Loges = (function () {
     const parArtiste = artistes.map(a => {
       const repas = repasDuJour(a);
       const quand = [a.backstage && !sansHeure(a.backstage) && "Arrivée backstage " + a.backstage, a.show && "Show " + a.show].filter(Boolean).join(" · ");
-      const regime = [a.comLoges, ALERTE_ALIMENTAIRE.test(a.autres) ? a.autres : ""].filter(Boolean).join("\n");
       return `<div class="bloc l-bloc"><div class="l-bloc-titre" data-l-artiste="${esc(a.sheet)}">${esc(a.nom)} <small>${esc(quand)}</small></div>
-        ${regime ? `<div class="l-regime">${texte(regime)}</div>` : ""}
+        ${commentairesCuisine(a)}
         ${repas.map(p => ligneProduit(a, p, false)).join("")}</div>`;
     }).join("");
     return `<div class="titre-section">Total du jour</div><div class="bloc l-bloc">${total}</div>
@@ -425,6 +505,7 @@ window.Loges = (function () {
     if (!racine || !racine.contains(e.target) || !D) return;
     const t = sel => e.target.closest(sel);
     let el;
+    if ((el = t("[data-l-loge]"))) { basculerLoge(el.dataset.lLoge); return; }
     if ((el = t("[data-l-cocher]"))) { cocher(el.dataset.sheet, Number(el.dataset.lCocher)); return; }
     if ((el = t("[data-l-editer]"))) { ouvrirEdition(el.dataset.sheet, Number(el.dataset.lEditer)); return; }
     if ((el = t("[data-l-ajout]"))) { ouvrirEdition(S.artiste, null, el.dataset.lAjout); return; }
@@ -447,5 +528,5 @@ window.Loges = (function () {
     if ((el = t("[data-l-jour]"))) { S.jour = el.dataset.lJour; rendre(racine, D); }
   });
 
-  return { rendre, fermer: fermerEdition };
+  return { rendre, fermer, arreter };
 })();

@@ -157,6 +157,12 @@ describe("Cas particuliers", () => {
     await assertSucceeds(updateDoc(doc(db, "runs", "r1"), { statut: "Terminé", aSynchroniserSheet: true }));
   });
 
+  it("runner : statut automatique et statut d'avant (bouton Annuler)", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertSucceeds(updateDoc(doc(db, "runs", "r1"), { statut: "Artiste OK", statutAuto: true, statutAvant: "En Route", aSynchroniserSheet: true }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "Terminé", statutAuto: true, pax: 9 }));
+  });
+
   it("runner : ne touche ni à l'heure ni au runner", async () => {
     const db = connecte(["runner"], "Runner 1");
     await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", heure: "12:00" }));

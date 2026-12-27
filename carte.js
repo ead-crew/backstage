@@ -1,7 +1,9 @@
 /* Carte des runners (Leaflet + OpenStreetMap) : position des runners en service, lieux fixes, run en cours, liste. */
 window.Carte = (function () {
-  const LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/";
-  const SRI = { js: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=", css: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" };
+  // Leaflet est dans l'appli (vendor/leaflet/, gardé par le service worker) : la carte se monte sans réseau.
+  // Les fonds de carte déjà vus sont gardés par le service worker (sw.js, cache « ead-tuiles »).
+  const LEAFLET = "vendor/leaflet/";
+  const CLE_CACHE = "ead_carte_cache"; // dernière réponse de l'API carte : la liste s'affiche tout de suite, avant le réseau
   const VIEILLE_MIN = 10;
   let chargement = null;
   let racine = null;
@@ -19,11 +21,11 @@ window.Carte = (function () {
     if (chargement) return chargement;
     chargement = new Promise((ok, ko) => {
       const css = document.createElement("link");
-      Object.assign(css, { rel: "stylesheet", href: LEAFLET + "leaflet.css", integrity: SRI.css, crossOrigin: "" });
+      Object.assign(css, { rel: "stylesheet", href: LEAFLET + "leaflet.css" });
       document.head.appendChild(css);
       const js = document.createElement("script");
-      Object.assign(js, { src: LEAFLET + "leaflet.js", integrity: SRI.js, crossOrigin: "", onload: ok,
-        onerror: () => { chargement = null; ko(new Error("Carte indisponible (pas de réseau ?)")); } });
+      Object.assign(js, { src: LEAFLET + "leaflet.js", onload: ok,
+        onerror: () => { chargement = null; ko(new Error("Carte indisponible (fichiers Leaflet introuvables)")); } });
       document.head.appendChild(js);
     });
     return chargement;
@@ -57,8 +59,14 @@ window.Carte = (function () {
       if (carte) { carte.remove(); carte = null; }
       Object.keys(marqueurs).forEach(k => delete marqueurs[k]);
       cadre = false;
-      racine.innerHTML = `<div id="c-carte" class="c-carte"><div class="vide">Chargement de la carte…</div></div>
-        <div class="titre-section">Runners</div><div id="c-liste"></div>`;
+      // La liste des runners (avec WhatsApp) passe avant la carte : elle est utile même si les fonds de carte tardent.
+      racine.innerHTML = `<div class="titre-section">Runners</div><div id="c-liste"></div>
+        <div id="c-carte" class="c-carte"><div class="vide">Chargement de la carte…</div></div>`;
+      if (!donnees) {
+        try { donnees = JSON.parse(localStorage.getItem(CLE_CACHE) || "null"); } catch (e) { donnees = null; }
+        if (donnees) donnees.maintenant = Date.now(); // l'âge des positions se calcule depuis maintenant, pas depuis l'enregistrement
+      }
+      if (donnees) dessinerListe();
     }
     chargerLeaflet().then(monter).then(actualiser).catch(err => {
       document.getElementById("c-carte").innerHTML = `<div class="vide">${esc(err.message)}</div>`;
@@ -87,10 +95,13 @@ window.Carte = (function () {
     try {
       res = await App.api("carte");
     } catch (err) {
+      // Hors ligne : on dessine ce qu'on a gardé (la carte reste utilisable avec les fonds déjà vus).
+      if (donnees && carte && window.L) dessinerCarte();
       return;
     }
     if (!res.ok) { App.toast(res.message, true); return; }
     donnees = res;
+    try { localStorage.setItem(CLE_CACHE, JSON.stringify(res)); } catch (e) { /* stockage plein : pas de cache */ }
     if (carte && window.L) dessinerCarte();
     dessinerListe();
   }

@@ -1,4 +1,4 @@
-# TODO — EAD Backstage
+﻿# TODO — EAD Backstage
 
 Backlog pour implémenter l’app du festival. Basé sur `agent_chats/analyse_app2026.md` et l’état actuel du repo (bilan du 21/12/2026).
 
@@ -180,8 +180,10 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] Vue « Mes runs » : prochain run, « Ensuite », « Terminés et annulés », heure, artiste, pax, lieux, commentaire, statut **(existe)**.
 - [x] [FRONT] Gros boutons d’étapes `En Route` / `Artiste OK` / `Terminé` **(existe)**.
 - [x] [FRONT] Service / pause / fin de service, mode conduite (écran allumé, position continue) **(existe)**.
-- [ ] [FRONT] Contact artiste/manager cliquable (WhatsApp) dans la carte runner (aujourd’hui : seulement « Itinéraire »).
-- [ ] [FRONT] Statut robuste : empêcher le recul accidentel (les boutons des étapes déjà faites restent cliquables sans confirmation), désactiver pendant l’envoi, idempotent en cas de reprise réseau.
+- [x] [FRONT] Contact artiste cliquable (WhatsApp) dans la carte runner (lot 3), **photo et drapeau** (artiste non français) à côté du nom (lot 4 : `terrain.js`, actions `artisteRunner` dans `Api_Terrain.gs`). ⚠️ Le pays vient de Firestore (`artistes.pays`) : vide tant que l’artiste n’a pas été enregistré depuis l’app avec un pays.
+- [x] [FRONT] Statut robuste : confirmation pour revenir à une étape précédente (lot 4), envoi unique par run. Reste à tester : reprise réseau.
+- [x] [FRONT] **Statuts automatiques (lot 4)** : après « En Route », « Artiste OK » quand le runner est passé à moins de 500 m du pick-up puis reparti (> 550 m), « Terminé » à moins de 500 m de la destination (2 positions de suite, précision ≤ 150 m). Bouton « Annuler » sur le run, mention « 🤖 auto » au dispatch (écoute des seuls runs `statutAuto == true`). Suivi interrompu (> 2 min sans position, ou appli rouverte) : l’appli **propose** au lieu de changer seule. Pas d’automatisme si pick-up et destination sont à moins de 1,1 km. ⚠️ Un statut modifié ensuite par le dispatch (API → fiche) ne retire pas l’indicateur `statutAuto` : la mention « auto » peut rester.
+- [x] [FRONT] **Mode conduite automatique (lot 4)** : appli ouverte, runner en service (hors pause), plus de 20 km/h pendant 8 s. Une ouverture par trajet ; quitté à la main, il ne se rouvre qu’après 1 min à l’arrêt. Le suivi GPS est désormais unique (`demarrerGps`) pour les statuts, la conduite et l’envoi de position.
 - [ ] [FRONT] Mode réseau faible : l’état « ✓ / ⏳ Envoi / ⚠ Hors ligne » et la consultation sur cache existent ; manque une file d’attente des écritures avec réessai.
 - [ ] [BACK] Passage en `Artiste OK` : enregistrer l’événement + calculer ETA (Maps) + notification crew (« X arrive vers HH:MM, pax, loge, alerte régime »).
 
@@ -203,14 +205,17 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] Riders : cases « préparé », ajout/modification/suppression de produits, barre de progression par artiste **(existe)**.
 - [x] [FRONT] Cuisine : totaux du jour par produit + détail par artiste, régimes mis en avant **(existe)**.
 - [ ] [BACK] Champ dédié « allergies / régime » (structuré) : aujourd’hui le front détecte par mots-clés (`ALERTE_ALIMENTAIRE`) dans les commentaires libres, ce qui n’est pas fiable.
-- [ ] [FRONT/BACK] Statut global « loge prête » horodaté et visible par l’équipe (en plus des cases par produit).
+- [x] [FRONT/BACK] Statut global « loge prête » horodaté (lot 4) : bouton dans l’onglet Loge de la fiche, champs `statutLoge` / `statutLogeLe` de `artistes` (règles Firestore existantes), visible dans la liste et la fiche.
+- [x] [FRONT] **Cuisine (lot 4)** : tous les commentaires de l’artiste en entier (loges, autres infos, runs, commentaires du rider hors repas), sans filtre par mot-clé ; ouverture directe sur la cuisine pour un compte cuisine seul ; la case « préparé » est ouverte à la cuisine côté API (`cocher`).
+- [x] [FRONT/BACK] **Écran media (lot 4)** : onglet « Arrivées » (rôles media, admin), action `arrivees` : arrivés, en route, attendus, « sans run » ; aucun contact ni téléphone. L’heure des arrivés est l’heure prévue du run.
+- [x] [FRONT/BACK] **Timeline (lot 4)** : onglet « Timeline » pour tous, concerts par scène et par jour, « en ce moment », copie gardée hors ligne (action `timeline`).
 - [ ] [BACK] Corriger la génération des feuilles/documents (riders incluent MATÉRIEL, contacts propres, colonnes non décalées) — selon ce qui reste généré côté Sheets.
 
 ## 5. Carte
 - [x] [FRONT] Carte Leaflet/OSM : runners en service, lieux fixes, run en cours, liste ; message clair si la carte ne charge pas **(existe)**.
 - [x] [BACK] Source des positions : partage GPS opt-in du runner pendant son service **(existe)**.
 - [ ] [FRONT] Éviter l’appel `carte` et la recréation du minuteur à chaque rafraîchissement des données quand l’onglet carte est ouvert.
-- [ ] [FRONT] Carte hors ligne : Leaflet (unpkg) et les tuiles ne sont pas mis en cache par le service worker.
+- [x] [FRONT] Carte rapide et hors ligne (lot 4) : Leaflet 1.9.4 dans `vendor/leaflet/` (plus d’unpkg), liste des runners (avec WhatsApp) affichée avant la carte et depuis la dernière réponse gardée, fonds de carte vus gardés par le service worker (cache `ead-tuiles`, 600 tuiles max).
 
 - [x] [BACK/DATA] **Gare de Nantes : adresse côté sud, pas côté nord.** Fait : « 🚄 Gare Nantes » pointe sur la Gare Sud (`47.2159774, -1.5420802`) dans `Dispatch_Config.gs` et `runs_2027/Runs_Config.gs`, et dans l’onglet `_Lieux`. Durées de `_Trajets` à relire lors des tests.
 

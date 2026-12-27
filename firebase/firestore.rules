@@ -55,7 +55,7 @@ service cloud.firestore {
       // Runner : changer le statut de son propre run, rien d'autre. Le marqueur « aSynchroniserSheet » demande
       // à Apps Script de reporter le statut dans la fiche (Sync_Serveur.gs).
       allow update: if aUn(['runner']) && monRun() && request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['statut', 'statutMajPar', 'statutMajLe', 'aSynchroniserSheet']);
+        .hasOnly(['statut', 'statutMajPar', 'statutMajLe', 'aSynchroniserSheet', 'statutAuto', 'statutAvant']);
       allow delete: if aUn(['admin']);
     }
 

@@ -16,12 +16,16 @@ const API_CAPACITES = {
   statut: ["dispatch-run", "admin"],
   runsEdition: ["dispatch-run", "creation-rider", "admin"],
   ridersEdition: ["loges", "dispatch-run", "creation-rider", "president", "admin"],
+  // Case « préparé » : la cuisine la partage avec les loges (elle ne modifie rien d'autre dans le rider).
+  cocher: ["loges", "dispatch-run", "creation-rider", "president", "admin", "cuisine"],
   exports: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"],
   artistesEdition: ["president", "creation-rider", "admin"],
   inventaire: ["creation-rider", "admin"],
   comptes: ["admin"],
   vueDispatch: ["dispatch-run", "admin"],
-  vueLoges: ["loges", "cuisine", "president", "creation-rider", "admin"]
+  vueLoges: ["loges", "cuisine", "president", "creation-rider", "admin"],
+  // Artistes arrivés, sans contact ni téléphone (Api_Terrain.gs)
+  arrivees: ["media", "admin"]
 };
 
 // Liste de rôles saisie (« runner, loges ») -> rôles connus, sans doublon, alias appliqué.

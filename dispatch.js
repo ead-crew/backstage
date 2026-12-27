@@ -74,6 +74,8 @@ window.Dispatch = (() => {
     el("d-alerte").addEventListener("change", e => { S.alerte = e.target.checked; rendreListe(); });
     el("d-nouveau").addEventListener("click", () => nouveauRun("", "ARR"));
     vue.onclick = clicVue;
+    // Runs dont le statut vient du GPS du runner : mention « 🤖 auto » (lecture ciblée des seuls runs concernés).
+    if (window.Terrain) Terrain.suivreAuto(() => { if (vue && !S.menu) rendreListe(); });
     if (!el("d-panneau")) {
       const p = document.createElement("aside");
       p.id = "d-panneau";
@@ -186,7 +188,7 @@ window.Dispatch = (() => {
     const estompe = (S.todo || S.alerte || S.jour) && !runVisible(r);
     const classes = ["carte", r.statut === "Run annulé" && "annule", r.statut === "Terminé" && "termine", enAlerte && "alerte", estompe && "estompe"];
     const bord = !enAlerte && !vide && info ? info.couleur : "";
-    const statut = r.statut && r.statut !== "A faire" ? " · " + r.statut : "";
+    const statut = r.statut && r.statut !== "A faire" ? " · " + r.statut + (window.Terrain && Terrain.estAuto(r.key) ? " 🤖 auto" : "") : "";
     const transp = transportDe(r.commentaire);
     return `<div class="${classes.filter(Boolean).join(" ")}" data-key="${esc(r.key)}" style="${bord ? "border-left-color:" + esc(bord) : ""}">
       <div class="l heure">${esc(r.jour ? dateRun(r.jour) + " " : "")}${esc(r.pu || "--:--")}${r.do ? ` <small>→ ${esc(r.do)}</small>` : ""}</div>
@@ -425,6 +427,7 @@ window.Dispatch = (() => {
   document.addEventListener("keydown", e => { if (e.key === "Escape") { fermerMenu(); fermerEdition(); } });
 
   function fermer() {
+    if (window.Terrain) Terrain.arreterAuto();
     fermerMenu();
     fermerEdition();
     vue = null;

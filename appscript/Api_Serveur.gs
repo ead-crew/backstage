@@ -82,7 +82,7 @@ function apiRouter_(req) {
       case "lierArtiste":
         return peut("runsEdition") ? dispLierArtiste_(p) : refus;
       case "cocherProduit":
-        return peut("ridersEdition") ? logCocher_(p) : refus;
+        return peut("cocher") ? logCocher_(p) : refus;
       case "enregistrerProduit":
         return peut("ridersEdition") ? logEnregistrerProduit_(p) : refus;
       case "supprimerProduit":
@@ -133,6 +133,13 @@ function apiRouter_(req) {
         return est("runner") && user.runner ? geoPosition_(user.runner, p) : refus;
       case "carte":
         return geoCarte_();
+      // Écrans terrain (Api_Terrain.gs)
+      case "artisteRunner":
+        return est("runner") && user.runner ? terArtisteRunner_(user, p) : refus;
+      case "timeline":
+        return terTimeline_();
+      case "arrivees":
+        return peut("arrivees") ? terArrivees_() : refus;
       case "synchroRun":
         // Écrit tout de suite un run modifié dans l'appli vers sa fiche (Sync_Serveur.gs).
         return syncRunApi_(p.key, user, peut("statut") || peut("runsEdition"));

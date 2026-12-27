@@ -1,8 +1,13 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v30";
-const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "donnees.js", "dispatch.js", "loges.js", "carte.js", "bureau.js", "manifest.webmanifest",
+const CACHE = "ead-backstage-v31";
+// Fonds de carte déjà vus : cache à part (il survit aux mises à jour de l'appli), borné pour ne pas remplir le téléphone.
+const CACHE_TUILES = "ead-tuiles";
+const TUILES_MAX = 600;
+const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "donnees.js", "dispatch.js", "loges.js", "carte.js", "bureau.js", "terrain.js", "manifest.webmanifest",
+  "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "vendor/leaflet/images/layers.png", "vendor/leaflet/images/layers-2x.png",
+  "vendor/leaflet/images/marker-icon.png", "vendor/leaflet/images/marker-icon-2x.png", "vendor/leaflet/images/marker-shadow.png",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 const FB = self.APP_CONFIG && self.APP_CONFIG.FIREBASE;
@@ -20,14 +25,33 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(cles => Promise.all(cles.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(cles => Promise.all(cles.filter(k => k !== CACHE && k !== CACHE_TUILES).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 // Réseau d'abord (mises à jour visibles tout de suite), cache si pas de réseau. Les appels à Apps Script ne sont jamais mis en cache.
 // « no-cache » : GitHub Pages laisse le navigateur garder ses fichiers 10 min, on redemande toujours s'ils ont changé.
+// Fond de carte : le cache d'abord (rapide, marche sans réseau), sinon le réseau, puis on le garde. Les plus anciens partent au-delà de TUILES_MAX.
+async function tuile(requete) {
+  const cache = await caches.open(CACHE_TUILES);
+  const connue = await cache.match(requete.url);
+  if (connue) return connue;
+  // Les images de carte partent en « no-cors » (réponse opaque, impossible à vérifier) : on redemande la tuile en « cors », que le serveur OSM autorise.
+  const rep = await fetch(requete.url, { mode: "cors", referrerPolicy: "strict-origin-when-cross-origin" });
+  if (rep.ok) {
+    await cache.put(requete.url, rep.clone());
+    const cles = await cache.keys();
+    for (let i = 0; i < cles.length - TUILES_MAX; i++) await cache.delete(cles[i]);
+  }
+  return rep;
+}
+
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
+  if (e.request.method === "GET" && url.hostname === "tile.openstreetmap.org") {
+    e.respondWith(tuile(e.request).catch(() => new Response("", { status: 504 })));
+    return;
+  }
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   e.respondWith(fetch(e.request, { cache: "no-cache" })
     .then(rep => {

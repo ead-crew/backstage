@@ -9,3 +9,7 @@ captures/
 *.xls
 *.csv
 *.pdf
+
+# Archive d'installation de Leaflet (seul vendor/leaflet/ est utilisé)
+vendor/package/
+vendor/*.tgz

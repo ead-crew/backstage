@@ -580,6 +580,20 @@ function rendreRunner() {
   $("#vue").innerHTML = html;
 }
 
+// Vol ou train noté dans le commentaire du run (« Vol AF1234 », « Train 6201 ») : même règle que dispatch.js et Exports_Fdr.gs.
+const RE_TRANSPORT = /\b(vol|flight|train)\s*[:#]?\s*((?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}|\d{3,5})\b/i;
+function transportDe(commentaire) {
+  const m = String(commentaire || "").match(RE_TRANSPORT);
+  if (!m) return null;
+  const vol = /^(vol|flight)$/i.test(m[1]);
+  const num = m[2].replace(/\s+/g, "").toUpperCase();
+  return { vol, num,
+    url: vol ? "https://www.flightaware.com/live/flight/" + encodeURIComponent(num) : "https://www.google.com/search?q=" + encodeURIComponent("train " + num + " SNCF retard") };
+}
+function lienTransport(t) {
+  return `<div class="rlieu">${t.vol ? "✈️ Vol" : "🚆 Train"} ${esc(t.num)}<a href="${esc(t.url)}" target="_blank" rel="noopener">Vérifier les retards</a></div>`;
+}
+
 function carteRunner(r, grande) {
   const annule = r.statut === "Run annulé";
   const idx = ETAPES.findIndex(e => e[0] === r.statut);
@@ -593,6 +607,7 @@ function carteRunner(r, grande) {
     <div class="rlieu">🏁 ${esc(court(r.lieuDo) || "?")}${r.lieuDo ? `<a href="${esc(lienItineraire(r.lieuDo))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
     ${lignesArtistes(r, annule)}
     ${r.pax ? `<div class="rinfo">👥 ${esc(r.pax)} pers.</div>` : ""}
+    ${transportDe(r.commentaire) ? lienTransport(transportDe(r.commentaire)) : ""}
     ${r.commentaire ? `<div class="rcom">💬 ${esc(r.commentaire)}</div>` : ""}
     ${etapes}
   </div>`;

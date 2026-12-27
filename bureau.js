@@ -1018,7 +1018,7 @@ const Bureau = (() => {
     const appli = new URL("./", location.href).href;
     const texte = "Salut " + a.dataset.bNom + " ! Voici l'appli EAD Backstage : " + appli
       + "\nOuvre le lien puis installe-la sur ton téléphone (« Ajouter à l'écran d'accueil »)."
-      + "\n\nTon code personnel : " + a.dataset.bCode + "\nNe le partage avec personne.";
+      + "\n\nTon identifiant : " + a.dataset.bNom + "\nTon code personnel : " + a.dataset.bCode + "\nNe le partage avec personne.";
     const lien = App.whatsapp(document.getElementById("b-code-tel").value);
     a.href = (lien || "https://wa.me/") + "?text=" + encodeURIComponent(texte);
   }

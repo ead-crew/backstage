@@ -431,3 +431,5 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .l-regime.calme { background: #f6f8fa; color: #424a53; }
 /* Carte : la liste des runners passe avant la carte */
 .c-carte + .titre-section { margin-top: 18px; }
+
+.gros-arrive { display: block; width: 100%; margin-top: 12px; padding: 18px; font-size: 20px; font-weight: 700; }

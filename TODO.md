@@ -280,3 +280,5 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [ ] [BACK] Bilan fin d’édition (runs par runner, coûts, consommé vs commandé).
 - [ ] [FRONT] Mode “préparation des loges” dédié (progression par loge/artiste) — la barre de progression par artiste existe déjà.
 - [ ] [FRONT] Améliorations accessibilité (contrastes, tailles cibles, libellés boutons).
+
+- [x] [LOT5] Notifications : alerte d'arrivée unique à 1 km (loges, cuisine, media, dispatch-run, admin), secours sans GPS (bouton « J'arrive » + alerte « arrivée estimée vers HH:MM » via piRappels), rappel runner 17 à 12 min avant, annulation vers runner + admin, plus aucune notification de statut pour le dispatch, début réglable par l'admin (défaut vendredi 23/07/2027 12 h, écran Moi), bouton admin « Partager dans le groupe » (wa.me prérempli). À republier : nouvelle version du déploiement Apps Script.

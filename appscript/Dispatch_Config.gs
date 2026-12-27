@@ -103,10 +103,13 @@ const DISP_CFG = {
   GEO_CARTE_SECONDES: 30,
   GEO_POSITION_HEURES: 6,
   GEO_CONDUITE_SECONDES: 45,
-  // Alerte « l'artiste arrive » : minutes estimées = km à vol d'oiseau × détour ÷ vitesse moyenne
-  ARRIVEE_ALERTE_MIN: 5,
+  // Alerte « l'artiste arrive » : une seule par run, quand le runner est à moins de ARRIVEE_KM du festival.
+  ARRIVEE_KM: 1,
+  // Secours sans GPS : heure d'arrivée estimée = « Artiste OK » + temps de trajet.
   ARRIVEE_KMH: 50,
-  ARRIVEE_DETOUR: 1.3,     // une position plus vieille n'est plus affichée
+  ARRIVEE_DETOUR: 1.3,
+  // Aucune notification avant ce moment (réglable par l'admin dans l'appli, onglet Moi).
+  NOTIFS_DEBUT_DEFAUT: "2027-07-23T12:00:00+02:00",
   PAUSE_HORIZON_MIN: 90       // un runner en pause n'est pas proposé pour les runs qui commencent dans ce délai
 };
 

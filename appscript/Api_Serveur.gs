@@ -131,6 +131,11 @@ function apiRouter_(req) {
         return est("runner") && user.runner ? geoPause_(user.runner, p) : refus;
       case "geoPosition":
         return est("runner") && user.runner ? geoPosition_(user.runner, p) : refus;
+      case "jArrive":
+        // Secours sans GPS : gros bouton du runner.
+        return est("runner") && user.runner ? apiJArrive_(user.runner) : refus;
+      case "notifsReglage":
+        return est("admin") ? apiNotifsReglage_(p) : refus;
       case "carte":
         return geoCarte_();
       // Écrans terrain (Api_Terrain.gs)

@@ -8,7 +8,7 @@
 const GEO_PROP_ETAT = "GEO_ETAT_";   // + runner : { service, pause, depuis }
 const GEO_CACHE_POS = "geo_pos_";    // + runner : { lat, lng, precision, t }
 const GEO_PROP_LIEUX = "GEO_LIEUX";  // adresse -> [lat, lng] (géocodage gardé)
-const GEO_PROP_ALERTES = "GEO_ALERTES_ARRIVEE"; // clé du run -> heure d'envoi de l'alerte « arrive dans ~5 min »
+const GEO_PROP_ALERTES = "GEO_ALERTES_ARRIVEE"; // clé du run -> heure d'envoi de l'alerte d'arrivée (une seule par run)
 
 // ==========================================
 // ÉTAT DU RUNNER (service / pause)
@@ -79,7 +79,8 @@ function geoPosition_(runner, req) {
 // ALERTE D'ARRIVÉE AU FESTIVAL
 // ==========================================
 
-// Artiste à bord (« Artiste OK ») vers le festival et arrivée estimée sous le seuil : loges + dispatch prévenus, une fois par run.
+// Artiste à bord (« Artiste OK ») vers le festival et runner à moins de ARRIVEE_KM : alerte unique par run
+// (loges, cuisine, media, dispatch-run, admin ; voir apiAlerterArrivee_ dans Api_Notifs.gs).
 function geoVerifierArrivee_(runner, pos) {
   const d = apiDonneesCompletes_();
   const run = d.runs.find(r => r.runner === runner && r.statut === "Artiste OK" && r.lieuDo === DISP_CFG.LIEU_FESTIVAL);
@@ -87,40 +88,23 @@ function geoVerifierArrivee_(runner, pos) {
   if (!run || !adresse) return null;
   const festival = geoLieux_({ [DISP_CFG.LIEU_FESTIVAL]: adresse })[0];
   if (!festival) return null;
-  const minutes = geoMinutesRestantes_(pos, festival);
-  if (minutes > DISP_CFG.ARRIVEE_ALERTE_MIN) return null;
+  const km = geoDistanceKm_(pos, festival);
+  if (km > DISP_CFG.ARRIVEE_KM) return null;
 
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return null;
-  try {
-    const props = PropertiesService.getScriptProperties();
-    const envoyees = JSON.parse(props.getProperty(GEO_PROP_ALERTES) || "{}");
-    const maintenant = Date.now();
-    Object.keys(envoyees).forEach(k => { if (envoyees[k] < maintenant - 86400000) delete envoyees[k]; });
-    if (envoyees[run.key]) return null;
-    envoyees[run.key] = maintenant;
-    props.setProperty(GEO_PROP_ALERTES, JSON.stringify(envoyees));
-  } finally {
-    lock.releaseLock();
-  }
-
+  // Déjà alertée (autre téléphone, rechargement) : on le dit au téléphone pour qu'il grise son bouton « J'arrive ».
+  if (apiArriveeEnvoyee_(run.key)) return { run: run.key, deja: true };
   const qui = run.artistes.map(a => a.nom).join(" + ");
-  const titre = "🚐 " + qui + (minutes <= 1 ? " arrive maintenant" : " arrive dans ~" + minutes + " min");
-  const corps = "Avec " + runner + (run.pax ? " · " + run.pax + " pers." : "") + " → " + dispLieuCourt_(run.lieuDo);
-  const conducteur = apiCompteDuRunner_(runner);
-  const cibles = Array.from(new Set(apiNomsParRole_("loges").concat(apiNomsParRole_("dispatch-run"))))
-    .filter(n => !conducteur || n !== conducteur.nom);
-  if (cibles.length) apiEnvoyerPush_(cibles, titre, corps);
-  return { run: run.key, minutes };
+  const parti = apiAlerterArrivee_(run.key, qui, runner, "Avec " + runner + (run.pax ? " · " + run.pax + " pers." : "") + " → " + dispLieuCourt_(run.lieuDo),
+    "🚐 " + qui + " arrive (à moins de " + DISP_CFG.ARRIVEE_KM + " km)");
+  return parti ? { run: run.key, km: Math.round(km * 10) / 10 } : null;
 }
 
-// Distance à vol d'oiseau, corrigée des détours de la route, à vitesse moyenne de campagne.
-function geoMinutesRestantes_(pos, lieu) {
+// Distance à vol d'oiseau en km.
+function geoDistanceKm_(pos, lieu) {
   const rad = x => x * Math.PI / 180;
   const dLat = rad(lieu.lat - pos.lat), dLng = rad(lieu.lng - pos.lng);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(pos.lat)) * Math.cos(rad(lieu.lat)) * Math.sin(dLng / 2) ** 2;
-  const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(km * DISP_CFG.ARRIVEE_DETOUR / DISP_CFG.ARRIVEE_KMH * 60);
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 // ==========================================

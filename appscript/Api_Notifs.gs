@@ -1,15 +1,20 @@
 /**
  * APPLI MOBILE - NOTIFICATIONS PUSH (Firebase Cloud Messaging, gratuit)
  * Qui reçoit quoi :
- *  - runner   : nouveau run, run retiré / modifié / annulé, rappel avant le pick-up ;
- *  - dispatch : changements de statut faits par les runners ;
- *  - loges    : artiste dans la voiture pour le festival, artiste arrivé au festival.
+ *  - runner   : run attribué, modifié, annulé, rappel 15 min avant le pick-up ;
+ *  - arrivée d'un artiste au festival (à 1 km, une seule alerte par run) : loges, cuisine, media, dispatch-run, admin ;
+ *  - run annulé : le runner concerné et l'admin ;
+ *  - « En Route », « Artiste OK » et les autres changements de statut : aucune notification.
+ * Rien ne part avant l'heure de début des notifications (réglage admin, vendredi 23 juillet 2027 à 12 h par défaut),
+ * sauf le bouton « Tester » de l'écran Moi.
  * Configuration : menu 🚐 Dispatch > 🔔 Configurer les notifications (clé du compte de service Firebase + adresse de l'appli).
  */
 
 const API_PROP_FCM = "API_FCM_COMPTE_SERVICE";
 const API_PROP_URL_APP = "API_URL_APPLI";
 const API_PROP_RAPPELS = "API_RAPPELS_ENVOYES";
+const API_PROP_NOTIFS_DEBUT = "API_NOTIFS_DEBUT";
+const API_PROP_ESTIMEES = "API_ARRIVEES_ESTIMEES"; // clé du run -> { t, runner, artistes, lieu } (secours sans GPS)
 const API_JETONS_MAX = 5;
 
 // ==========================================
@@ -76,37 +81,160 @@ function dispNotifier_(evt) {
       const change = evt.jour !== evt.jourAvant ||
         ["pu", "do"].some(c => dispParseHeure_(evt.avant[c]) !== dispParseHeure_(apres[c])) ||
         ["lieuPu", "lieuDo", "pax", "commentaire"].some(c => String(evt.avant[c]) !== String(apres[c]));
-      if (annule) envois.push([[apiCompteDuRunner_(apres.runner).nom], "🚫 Run annulé", resume]);
+      if (annule) envois.push([[apiCompteDuRunner_(apres.runner).nom].concat(apiNomsParRole_("admin")), "🚫 Run annulé", resume]);
       else if (change) envois.push([[apiCompteDuRunner_(apres.runner).nom], "✏️ Run modifié", resume]);
     }
   }
 
+  // Les statuts ne notifient personne, sauf : run annulé (runner concerné + admin) et, à défaut d'alerte à 1 km, l'arrivée au festival.
   if (evt.type === "statut") {
     const runner = apres.runner;
     const versFestival = apres.lieuDo === DISP_CFG.LIEU_FESTIVAL;
-    const dispatch = apiNomsParRole_("dispatch-run");
-    const loges = apiNomsParRole_("loges");
-    if (apres.statut === "En Route") {
-      envois.push([dispatch, "🚗 " + runner + " en route", "Vers " + dispLieuCourt_(apres.lieuPu) + " pour " + qui]);
-    } else if (apres.statut === "Artiste OK") {
-      envois.push([dispatch, "🙋 " + qui + " avec " + runner, dispLieuCourt_(apres.lieuPu) + " → " + dispLieuCourt_(apres.lieuDo) + ", arrivée vers " + apres.do]);
-      if (versFestival) envois.push([loges, "🚐 " + qui + " en route vers le festival", "Arrivée prévue vers " + apres.do + " avec " + runner]);
-    } else if (apres.statut === "Terminé") {
-      if (versFestival) envois.push([loges.concat(dispatch), "🎪 " + qui + " est arrivé", "Déposé au festival par " + runner]);
-      else envois.push([dispatch, "✅ Run terminé", resume + " (" + runner + ")"]);
-    } else if (apres.statut === DISP_CFG.STATUT_ANNULE) {
-      envois.push([dispatch.concat(loges), "🚫 Run annulé", resume]);
+    if (apres.statut === DISP_CFG.STATUT_ANNULE) {
+      const compte = apiCompteDuRunner_(runner);
+      envois.push([(compte ? [compte.nom] : []).concat(apiNomsParRole_("admin")), "🚫 Run annulé", resume]);
+    } else if (apres.statut === "Artiste OK" && versFestival) {
+      // Secours sans GPS : on garde l'heure d'arrivée estimée, l'alerte partira à l'approche de cette heure (apiRappels).
+      apiPlanifierArriveeEstimee_(evt.key, apres, qui);
+    } else if (apres.statut === "Terminé" && versFestival) {
+      apiAlerterArrivee_(evt.key, qui, runner, "Déposé au festival par " + runner, "🎪 " + qui + " est arrivé");
     }
+    if (apres.statut !== "Artiste OK") apiOublierArriveeEstimee_(evt.key);
   }
 
   envois.forEach(([noms, titre, corps]) => {
     const cibles = Array.from(new Set(noms)).filter(n => n !== auteur);
-    if (cibles.length) apiEnvoyerPush_(cibles, titre, corps);
+    apiNotifierSiOuvert_(cibles, titre, corps);
   });
+}
+
+// ==========================================
+// DÉBUT DES NOTIFICATIONS ET ARRIVÉE AU FESTIVAL
+// ==========================================
+
+// Heure (ms) avant laquelle aucune notification ne part. Réglage admin, sinon valeur par défaut de DISP_CFG.
+function apiNotifsDebutMs_() {
+  const brut = PropertiesService.getScriptProperties().getProperty(API_PROP_NOTIFS_DEBUT) || DISP_CFG.NOTIFS_DEBUT_DEFAUT;
+  const t = new Date(brut).getTime();
+  return isNaN(t) ? new Date(DISP_CFG.NOTIFS_DEBUT_DEFAUT).getTime() : t;
+}
+
+function apiNotifsOuvertes_() {
+  return Date.now() >= apiNotifsDebutMs_();
+}
+
+// Toute notification automatique passe par ici (le bouton « Tester » appelle directement apiEnvoyerPush_).
+function apiNotifierSiOuvert_(noms, titre, corps) {
+  if (!noms.length || !apiNotifsOuvertes_()) return { ok: false, message: "Notifications pas encore ouvertes." };
+  return apiEnvoyerPush_(noms, titre, corps);
+}
+
+// Qui est prévenu de l'arrivée d'un artiste : loges, cuisine, media, dispatch-run et admin (sauf le conducteur).
+function apiNomsArrivee_(runner) {
+  const conducteur = apiCompteDuRunner_(runner);
+  return Array.from(new Set(["loges", "cuisine", "media", "dispatch-run", "admin"].reduce((l, r) => l.concat(apiNomsParRole_(r)), [])))
+    .filter(n => !conducteur || n !== conducteur.nom);
+}
+
+// Une seule alerte d'arrivée par run, quelle que soit la source (GPS à 1 km, « J'arrive », estimation, « Terminé »).
+// Renvoie true si l'alerte est partie maintenant.
+function apiAlerterArrivee_(cleRun, qui, runner, corps, titre) {
+  if (!cleRun) return false;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return false;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const envoyees = JSON.parse(props.getProperty(GEO_PROP_ALERTES) || "{}");
+    const maintenant = Date.now();
+    Object.keys(envoyees).forEach(k => { if (envoyees[k] < maintenant - 86400000) delete envoyees[k]; });
+    if (envoyees[cleRun]) return false;
+    if (!apiNotifsOuvertes_()) return false; // pas d'alerte « consommée » avant l'ouverture : elle pourra partir ensuite
+    envoyees[cleRun] = maintenant;
+    props.setProperty(GEO_PROP_ALERTES, JSON.stringify(envoyees));
+  } finally {
+    lock.releaseLock();
+  }
+  apiOublierArriveeEstimee_(cleRun);
+  const cibles = apiNomsArrivee_(runner);
+  if (cibles.length) apiEnvoyerPush_(cibles, titre, corps);
+  return true;
+}
+
+function apiArriveeEnvoyee_(cleRun) {
+  const envoyees = JSON.parse(PropertiesService.getScriptProperties().getProperty(GEO_PROP_ALERTES) || "{}");
+  return !!envoyees[cleRun];
+}
+
+// Estimation sans GPS : « Artiste OK » + temps de trajet du run (onglet _Trajets).
+function apiPlanifierArriveeEstimee_(cle, run, qui) {
+  if (!cle) return;
+  const d = apiDonneesCompletes_();
+  const minutes = dispTrajet_({ trajets: d.trajets || {} }, run.lieuPu, run.lieuDo);
+  const t = Date.now() + minutes * 60000;
+  const props = PropertiesService.getScriptProperties();
+  const estimees = JSON.parse(props.getProperty(API_PROP_ESTIMEES) || "{}");
+  estimees[cle] = { t, runner: run.runner, artistes: qui, creee: Date.now() };
+  props.setProperty(API_PROP_ESTIMEES, JSON.stringify(estimees));
+}
+
+function apiOublierArriveeEstimee_(cleRun) {
+  if (!cleRun) return;
+  const props = PropertiesService.getScriptProperties();
+  const estimees = JSON.parse(props.getProperty(API_PROP_ESTIMEES) || "{}");
+  if (estimees[cleRun]) {
+    delete estimees[cleRun];
+    props.setProperty(API_PROP_ESTIMEES, JSON.stringify(estimees));
+  }
+}
+
+// Alertes « arrivée estimée vers HH:MM » : envoyées 10 min avant l'heure estimée si ni le GPS ni « J'arrive » n'ont alerté.
+function apiArriveesEstimees_() {
+  const props = PropertiesService.getScriptProperties();
+  const estimees = JSON.parse(props.getProperty(API_PROP_ESTIMEES) || "{}");
+  const maintenant = Date.now();
+  Object.keys(estimees).forEach(cle => {
+    const e = estimees[cle];
+    if (e.creee < maintenant - 86400000) { delete estimees[cle]; return; }
+    if (maintenant < e.t - 10 * 60000) return;
+    const heure = Utilities.formatDate(new Date(e.t), Session.getScriptTimeZone(), "HH:mm");
+    apiAlerterArrivee_(cle, e.artistes, e.runner, "Avec " + e.runner + " (estimation sans GPS)",
+      "🚐 " + e.artistes + " : arrivée estimée vers " + heure);
+  });
+  props.setProperty(API_PROP_ESTIMEES, JSON.stringify(
+    Object.keys(estimees).reduce((o, k) => { if (estimees[k].creee >= maintenant - 86400000) o[k] = estimees[k]; return o; }, {})));
+}
+
+// Réglage admin : heure de début des notifications (« 2027-07-23T12:00 », heure de Paris).
+function apiNotifsReglage_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (p && p.debut) {
+    let t = NaN;
+    try {
+      t = Utilities.parseDate(String(p.debut).trim().slice(0, 16), "Europe/Paris", "yyyy-MM-dd'T'HH:mm").getTime();
+    } catch (err) { /* date invalide */ }
+    if (isNaN(t)) return { ok: false, message: "Date invalide." };
+    props.setProperty(API_PROP_NOTIFS_DEBUT, new Date(t).toISOString());
+  }
+  const ms = apiNotifsDebutMs_();
+  return { ok: true, debutMs: ms, ouvertes: Date.now() >= ms };
+}
+
+// Bouton « J'arrive » du runner (secours sans GPS) : alerte d'arrivée pour son run « Artiste OK » vers le festival.
+function apiJArrive_(runner) {
+  const d = apiDonneesCompletes_();
+  const run = d.runs.find(r => r.runner === runner && r.statut === "Artiste OK" && r.lieuDo === DISP_CFG.LIEU_FESTIVAL);
+  if (!run) return { ok: false, message: "Aucun run « Artiste OK » vers le festival." };
+  const qui = run.artistes.map(a => a.nom).join(" + ");
+  const parti = apiAlerterArrivee_(run.key, qui, runner, "Avec " + runner + (run.pax ? " · " + run.pax + " pers." : ""),
+    "🚐 " + qui + " arrive");
+  if (!parti && !apiNotifsOuvertes_()) return { ok: true, message: "Notifications pas encore ouvertes." };
+  return { ok: true, message: parti ? "Alerte envoyée." : "Alerte déjà envoyée pour ce run." };
 }
 
 // Déclencheur toutes les 5 minutes : rappel au runner avant chaque pick-up.
 function apiRappels() {
+  if (!apiNotifsOuvertes_()) return;
+  apiArriveesEstimees_();
   const data = apiDonneesCompletes_();
   const maintenant = Date.now();
   const props = PropertiesService.getScriptProperties();
@@ -118,7 +246,7 @@ function apiRappels() {
     const reste = r.debutMs - maintenant;
     const cle = r.key + "@" + r.debutMs;
     const compte = apiCompteDuRunner_(r.runner);
-    if (!compte || envoyes[cle] || reste <= 0 || reste > API_CFG.RAPPEL_MINUTES * 60000) return;
+    if (!compte || envoyes[cle] || reste <= 0 || reste > API_CFG.RAPPEL_MINUTES * 60000 || reste < API_CFG.RAPPEL_MINUTES_MIN * 60000) return;
     const minutes = Math.round(reste / 60000);
     apiEnvoyerPush_([compte.nom], "⏰ Dans " + minutes + " min",
       "Pick-up " + r.pu + " " + dispLieuCourt_(r.lieuPu) + " → " + dispLieuCourt_(r.lieuDo) + " · " + r.artistes.map(a => a.nom).join(" + "));

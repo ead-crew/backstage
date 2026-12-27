@@ -625,11 +625,35 @@ function lienTransport(t) {
   return `<div class="rlieu">${t.vol ? "✈️ Vol" : "🚆 Train"} ${esc(t.num)}<a href="${esc(t.url)}" target="_blank" rel="noopener">Vérifier les retards</a></div>`;
 }
 
+// « J'arrive » : proposé en « Artiste OK » vers le festival, seulement à moins de 3 km. L'alerte part seule à 1 km (GPS) ;
+// le bouton sert de secours et se grise dès que la notification est partie, quelle qu'en soit la source.
+const ARRIVEES = new Set(JSON.parse(localStorage.getItem("ead_arrivees") || "[]"));
+function marquerArrivee(key) {
+  if (!key || ARRIVEES.has(key)) return;
+  ARRIVEES.add(key);
+  localStorage.setItem("ead_arrivees", JSON.stringify(Array.from(ARRIVEES).slice(-30)));
+  rendre();
+}
+
+function boutonArrive(r, annule) {
+  if (annule || r.statut !== "Artiste OK" || r.lieuDo !== A.donnees.lieuFestival || !A.moi.runner) return "";
+  if (ARRIVEES.has(r.key)) return `<button class="bouton gros-arrive" disabled>✅ Notification d'arrivée envoyée</button>`;
+  if (!Terrain.procheDuFestival()) return "";
+  return `<button class="bouton gros-arrive" data-j-arrive="${esc(r.key)}">🚐 J'arrive</button>`;
+}
+
 function carteRunner(r, grande) {
   const annule = r.statut === "Run annulé";
   const idx = ETAPES.findIndex(e => e[0] === r.statut);
-  const etapes = annule ? `<div class="rinfo"><b>Run annulé</b></div>` : `<div class="etapes">${ETAPES.map(([statut, libelle], i) =>
-    `<button data-statut="${statut}" data-key="${esc(r.key)}" class="${i <= idx ? "fait" : i === idx + 1 ? "prochain" : ""}">${libelle}</button>`).join("")}</div>`;
+  // Deux boutons : « Départ » (= En Route) et « Terminé ». « Artiste OK » passe seul avec le GPS ;
+  // un lien discret permet de le mettre à la main si le GPS ne marche pas.
+  const BOUTONS = [["En Route", "🚗 Départ"], ["Terminé", "✅ Terminé"]];
+  const etapes = annule ? `<div class="rinfo"><b>Run annulé</b></div>` : `<div class="rinfo">Statut : <b>${esc(r.statut)}</b></div>
+    <div class="etapes">${BOUTONS.map(([statut, libelle]) => {
+      const i = ETAPES.findIndex(e => e[0] === statut);
+      return `<button data-statut="${statut}" data-key="${esc(r.key)}" class="${i <= idx ? "fait" : i === idx + 1 || statut === "Terminé" && idx === 1 ? "prochain" : ""}">${libelle}</button>`;
+    }).join("")}</div>
+    ${r.statut === "En Route" ? `<div class="rinfo"><a href="#" data-statut="Artiste OK" data-key="${esc(r.key)}">Mettre « Artiste OK » à la main (GPS en panne)</a></div>` : ""}`;
   const quand = r.debutMs ? dans(r.debutMs) : "";
   return `<div class="rcarte ${grande ? "grande" : ""} ${annule ? "annule" : ""}">
     <div class="rheure">${esc(r.jour ? r.jour.slice(0, 3) : "")} ${esc(r.pu || "--:--")}${r.do ? `<small>→ ${esc(r.do)}</small>` : ""}
@@ -641,6 +665,7 @@ function carteRunner(r, grande) {
     ${transportDe(r.commentaire) ? lienTransport(transportDe(r.commentaire)) : ""}
     ${r.commentaire ? `<div class="rcom">💬 ${esc(r.commentaire)}</div>` : ""}
     ${etapes}
+    ${boutonArrive(r, annule)}
     ${annule ? "" : Terrain.badgeAuto(r)}
   </div>`;
 }
@@ -709,6 +734,7 @@ function transmettrePosition(p) {
   api("geoPosition", { lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy }).then(res => {
     GEO.erreur = res.ok ? "" : res.message;
     if (res.ok) GEO.dernier = Date.now();
+    if (res.ok && res.alerte) marquerArrivee(res.alerte.run);
     majBarreService();
   }).catch(() => {});
 }
@@ -805,6 +831,66 @@ async function changerService(actif) {
   await ecrire("geoService", { actif }, actif ? "Service commencé 🟢" : "Service terminé");
 }
 
+// Secours sans GPS : alerte l'arrivée (loges, cuisine, media, dispatch, admin). Une seule alerte par run côté serveur.
+async function envoyerJArrive(bouton) {
+  const key = bouton.dataset.jArrive;
+  bouton.disabled = true;
+  const res = await ecrire("jArrive", {});
+  if (res.ok && !/pas encore ouvertes/.test(res.message || "")) marquerArrivee(key);
+  else if (!res.ok) bouton.disabled = false;
+}
+
+// ---------- Partage WhatsApp (admin) ----------
+
+// Message prérempli pour le groupe WhatsApp : WhatsApp n'accepte pas l'envoi automatique, l'admin choisit le groupe puis envoie.
+function messageGroupe() {
+  const jour = (A.donnees.runs || []).filter(r => r.statut !== "Run annulé" && r.debutMs && r.debutMs > Date.now() - 3600000)
+    .sort(parDebut).slice(0, 15);
+  const lignes = jour.map(r => `• ${r.pu || "--:--"} ${court(r.lieuPu)} → ${court(r.lieuDo)} · ${r.artistes.map(a => a.nom).join(" + ")} · ${r.runner || "à attribuer"}`);
+  return `🚐 ${CFG.FESTIVAL} : prochains runs\n` + (lignes.length ? lignes.join("\n") : "Aucun run à venir.") +
+    `\n\nAppli : ${location.origin}${location.pathname}`;
+}
+
+function partagerWhatsApp() {
+  const texte = $("#mPartageTexte") ? $("#mPartageTexte").value : messageGroupe();
+  window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank", "noopener");
+}
+
+function blocPartageAdmin() {
+  if (A.moi.roles.indexOf("admin") === -1) return "";
+  return `<div class="bloc moi"><b>💬 Partager dans le groupe WhatsApp</b>
+    <div class="info">Message prérempli : tu choisis le groupe dans WhatsApp puis tu envoies (l'envoi automatique n'est pas possible gratuitement).</div>
+    <textarea id="mPartageTexte" rows="6" style="width:100%">${esc(messageGroupe())}</textarea>
+    <div class="ligne"><button class="bouton" data-partage-wa="1">Partager dans le groupe</button></div></div>`;
+}
+
+// Heure de début des notifications (admin) : rien ne part avant.
+function blocNotifsDebut() {
+  if (A.moi.roles.indexOf("admin") === -1) return "";
+  return `<div class="bloc moi"><b>⏱️ Début des notifications</b>
+    <div class="info" id="mDebutInfo">Chargement…</div>
+    <div class="ligne"><input type="datetime-local" id="mDebut"><button class="bouton gris" id="mDebutOk">Enregistrer</button></div></div>`;
+}
+
+// L'écran Moi se redessine à chaque rafraîchissement : la valeur est lue une seule fois, puis gardée.
+let NOTIFS_DEBUT = null;
+
+async function chargerNotifsDebut(forcer) {
+  if (!$("#mDebutInfo")) return;
+  if (!NOTIFS_DEBUT || forcer) NOTIFS_DEBUT = await api("notifsReglage").catch(() => ({ ok: false }));
+  const res = NOTIFS_DEBUT;
+  if (!$("#mDebutInfo")) return;
+  if (!res.ok) { $("#mDebutInfo").textContent = "Indisponible hors ligne."; NOTIFS_DEBUT = null; return; }
+  const d = new Date(res.debutMs);
+  $("#mDebutInfo").textContent = (res.ouvertes ? "Ouvertes depuis le " : "Ouverture le ") + d.toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) + ".";
+  const p = n => String(n).padStart(2, "0");
+  $("#mDebut").value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  $("#mDebutOk").onclick = async () => {
+    const r = await ecrire("notifsReglage", { debut: $("#mDebut").value }, "Début des notifications enregistré");
+    if (r.ok) { NOTIFS_DEBUT = r; if (A.onglet === "moi") rendreMoi(); }
+  };
+}
+
 // ---------- Écran moi + notifications ----------
 
 function etatNotifs() {
@@ -819,6 +905,7 @@ function etatNotifs() {
 }
 
 function rendreMoi() {
+  const texteSaisi = $("#mPartageTexte") ? $("#mPartageTexte").value : "";
   const roles = A.moi.roles.map(r => ({ runner: "Runner", loges: "Loges", "dispatch-run": "Dispatch", president: "Président", "creation-rider": "Création rider", cuisine: "Cuisine", media: "Média", admin: "Admin" }[r] || r)).join(", ");
   const installer = estInstallee() ? "" : `<div class="bloc"><b>📲 Installer l'appli</b><div class="info">${estIOS()
     ? "Safari : bouton Partager ⬆️ puis « Sur l'écran d'accueil »."
@@ -829,6 +916,8 @@ function rendreMoi() {
     ${blocSecours()}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
       <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
+    ${blocNotifsDebut()}
+    ${blocPartageAdmin()}
     ${ongletsVisibles().some(o => o.cle === "exports") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
       <div class="info">FDR, riders, repas et plaques : onglet Exports.</div>
       <div class="ligne"><button class="bouton gris" data-onglet="exports">Ouvrir les exports</button></div></div>` : ""}
@@ -839,6 +928,8 @@ function rendreMoi() {
       <div class="ligne"><button class="bouton gris" data-recharger="complet">⟳ Recharger complètement</button></div></div>
     <div class="bloc moi"><button class="bouton rouge" id="mSortir">Se déconnecter</button>
       <div class="info">${esc(CFG.FESTIVAL)} · version ${esc(VERSION)}</div></div>`;
+  if (texteSaisi && $("#mPartageTexte")) $("#mPartageTexte").value = texteSaisi;
+  chargerNotifsDebut();
   const bSecours = $("#mSecoursBtn");
   if (bSecours) bSecours.onclick = () => {
     const activer = bSecours.dataset.secours === "1";
@@ -1077,9 +1168,14 @@ document.addEventListener("click", e => {
   }
   const statut = e.target.closest("[data-statut]");
   if (statut) {
+    e.preventDefault();
     demanderStatut(statut.dataset.key, statut.dataset.statut);
     return;
   }
+  const arrive = e.target.closest("[data-j-arrive]");
+  if (arrive) { envoyerJArrive(arrive); return; }
+  const partage = e.target.closest("[data-partage-wa]");
+  if (partage) { partagerWhatsApp(); return; }
   const service = e.target.closest("[data-service]");
   if (service) { changerService(service.dataset.service === "1"); return; }
   const pause = e.target.closest("[data-pause]");
@@ -1126,6 +1222,9 @@ window.App = {
   moi: () => A.moi,
   donnees: () => A.donnees,
   // Pour terrain.js (statuts automatiques, mode conduite automatique)
+  redessiner: () => rendre(),
+  marquerArrivee,
+  donneesFestival: () => (A.donnees && A.donnees.lieuFestival) || "",
   runsRunner: () => (A.moi && A.moi.runner && A.donnees ? runsDuRunner() : []),
   appliquerStatut,
   serviceActif: () => !!(A.donnees && monEtat().service),

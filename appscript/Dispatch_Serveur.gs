@@ -113,7 +113,7 @@ function dispChangerStatut_(req, runnerAutorise) {
     const apres = Object.assign({}, avant, { statut: req.statut });
     dispJournaliser_(ss, lignes, req.key, "statut", avant, apres);
     dispApresEcriture_(ss, lignes.map(l => l.sheet.getName()));
-    dispNotifierSiPossible_({ type: "statut", avant, apres, artistes: dispNomsArtistes_(lignes),
+    dispNotifierSiPossible_({ type: "statut", key: req.key, avant, apres, artistes: dispNomsArtistes_(lignes),
       jour: dispJourDuRun_(lignes[0].jourShow, avant.sens, dispParseHeure_(avant.pu), avant.commentaire, avant.jourForce) });
     const repris = (req.statut === "En Route" || req.statut === "Artiste OK") && dispReprendreSiPause_(apres.runner);
     return { ok: true, repris };

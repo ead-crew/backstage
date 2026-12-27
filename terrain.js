@@ -177,7 +177,27 @@ window.Terrain = (function () {
     E.precedent = pos;
   }
 
+  // Alerte d'arrivée à 1 km : le serveur décide (une seule alerte par run) ; on lui envoie la position dès qu'on s'approche,
+  // sans attendre l'envoi périodique (toutes les 2 min). Au plus un envoi toutes les 20 s dans cette zone.
+  const APPROCHE_M = 1300;
+  const BOUTON_M = 3000;          // le bouton « J'arrive » n'est proposé qu'à moins de 3 km du festival
+  let dernierApproche = 0;
+  let procheFestival = false;
+  function verifierApproche(pos) {
+    const r = App.runsRunner().find(x => x.statut === "Artiste OK" && x.lieuDo === App.donneesFestival());
+    const fest = r && lieu(r.lieuDo);
+    const proche = !!fest && distanceM(pos, fest) <= BOUTON_M;
+    if (proche !== procheFestival) { procheFestival = proche; App.redessiner(); }
+    if (!fest || distanceM(pos, fest) > APPROCHE_M || Date.now() - dernierApproche < 20000) return;
+    dernierApproche = Date.now();
+    App.api("geoPosition", { lat: pos.lat, lng: pos.lng, precision: pos.acc }).then(res => {
+      if (res && res.alerte) App.marquerArrivee(res.alerte.run);
+    }).catch(() => {});
+  }
+  const procheDuFestival = () => procheFestival;
+
   function evaluer(pos, apresTrou) {
+    verifierApproche(pos);
     App.runsRunner().filter(r => r.statut === "En Route" || r.statut === "Artiste OK").forEach(r => {
       const pu = lieu(r.lieuPu), fin = lieu(r.lieuDo);
       if (!pu || !fin || distanceM(pu, fin) < 2 * SORTIE_M) return; // lieux trop proches pour distinguer l'étape : statut à la main
@@ -485,7 +505,7 @@ window.Terrain = (function () {
   });
 
   return {
-    avatarHtml, drapeauHtml, hydrater, badgeAuto, demarrer, surPosition, conduiteQuittee, annuler,
+    avatarHtml, drapeauHtml, hydrater, badgeAuto, procheDuFestival, demarrer, surPosition, conduiteQuittee, annuler,
     suivreAuto, arreterAuto, estAuto, rendreTimeline, rendreMedia, fermer, reinitialiser,
     _test: { distanceM, creneau, codePays, drapeauEmoji }
   };

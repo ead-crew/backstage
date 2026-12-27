@@ -10,7 +10,8 @@ const API_CFG = {
   DUREE_SESSION_JOURS: 10,
   ESSAIS_MAX: 5,
   BLOCAGE_MINUTES: 10,
-  RAPPEL_MINUTES: 30
+  RAPPEL_MINUTES: 17,       // le rappel part entre 17 et 12 min avant le pick-up (déclencheur toutes les 5 min)
+  RAPPEL_MINUTES_MIN: 12
 };
 const API_COL = { NOM: 1, ROLES: 2, RUNNER: 3, CODE: 4, ACTIF: 5, DERNIERE: 6, TEL: 7 };
 

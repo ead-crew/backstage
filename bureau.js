@@ -54,7 +54,9 @@ const Bureau = (() => {
   }
   function nomsScenes() {
     const l = listeFiche("stage");
-    return l.length ? l : [...new Set((S.artistes || []).map(x => x.stage).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const base = l.length ? l.slice() : [...new Set((S.artistes || []).map(x => x.stage).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    if (!base.some(s => norm(s) === "camping")) base.push("Camping");
+    return base;
   }
   // Vendredi et samedi seulement, avec les majuscules de la liste de la fiche.
   function optsJours() {

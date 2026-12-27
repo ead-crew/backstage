@@ -144,7 +144,17 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [LOT2] Envoi du code par WhatsApp (fait).
 - [x] [LOT2] **Accueil par rôle** : bloc « Riders » (président, création rider, admin) : nombre de riders remplis / vides / proches de la limite (≥ 45 lignes), avec accès direct à la fiche de l'artiste. Écoute de `riders` (une lecture par rider à l'ouverture de l'accueil, puis seulement les changements) : à mesurer dans Moi. Indisponible en mode secours.
 
-## Lot 3 — exports (à compléter avant le gel)
+## Lot 3 — dispatch, FDR et exports (clos le 27/12/2026, validé par l'admin)
+
+- [x] [LOT3] **Dispatch compact** : vue téléphone/tablette (un bloc par artiste, runs chronologiques), tableau complet à partir de 1024 px. Vraie date des départs (jour du pick-up de chaque run) dans la colonne Départ et sur les cartes.
+- [x] [LOT3] **Vol ou train** : numéro écrit au début du commentaire du run (« Vol AF1234 », « Train 6201 »), sans changer la structure des fiches ; champs dédiés dans le panneau du dispatch, lien (FlightAware / recherche retards SNCF) dans le dispatch, **Mes runs** et la FDR. Règle de détection identique dans `dispatch.js`, `app.js` et `Exports_Fdr.gs`. Plus tard : vraie colonne après l'import.
+- [x] [LOT3] **Récap FDR** de l'artiste (bouton « 📄 FDR » du dispatch) : texte bilingue FR/EN à copier + génération du document.
+- [x] [LOT3] **FDR bilingue** générée par le code (`Exports_Fdr.gs`, sans modèle Google Doc) : planning, runs, hôtel, repas, invités, contacts. Un artiste, un jour ou tous ; une page par artiste. Actions `recapFdr`, `exportFdr`, `exportRiders`.
+- [x] [LOT3] **Riders papier** par catégorie (matériel compris) avec cases ☐/☑ ; **page Exports** (onglet 🖨️) : FDR, riders, repas, plaques. Le bloc « Documents à imprimer » de Moi renvoie vers cet onglet.
+- [x] [LOT3] **Fiche artiste** : modification d'un run (clic sur le run : horaires, lieux, personnes, statut, runner, commentaire).
+- ⚠️ Déploiement : `Exports_Fdr.gs` et `Api_Serveur.gs` à publier dans Apps Script, puis nouvelle version du Web App.
+
+### Exports déjà en place (lot 2)
 
 - [x] [BACK/DATA] **Immatriculations : cellule L11 de chaque fiche** (`CELL_IMMAT`), format `AA-123-BB (type ou commentaire); CC-456-DD (type)` (points-virgules, parenthèses facultatives). Page Artistes : une ligne plaque + type par véhicule, bouton « ➕ Ajouter une autre immat ». Export « 🚗 Immatriculations » : une page par jour de show (colonnes Plaque, Type / commentaire, Artiste / équipe) ; les runners de `_Runners` sortent sur chaque jour même sans plaque d'artiste. Plus de colonne conducteur ni de jours par véhicule. ⚠️ Le champ `immat` n'est dans Firestore qu'après un enregistrement depuis l'app ou un réimport (`importFirestoreExecuter` efface `pays`). À tester : nouvelle fiche (L11 vidée à la copie du modèle), export avec et sans plaques.
 - [x] [BACK] Export « 🍽️ Repas par jour » : vérifié sur le classeur de test (PDF et Google Doc créés). Correction `expTitre_` (erreur « reading 'setHeading' ») dans `Exports_Serveur.gs`.

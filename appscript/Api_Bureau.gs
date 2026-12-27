@@ -15,7 +15,7 @@ const BUR_CFG = {
   CHAMPS_FICHE: {
     nom: "CELL_NOM", stage: "CELL_STAGE", loge: "CELL_LOGE", jourShow: "CELL_JOUR_SHOW", hotel: "CELL_HOTEL",
     tel: "CELL_TEL", infosContact: "CELL_CONTACT", comLoges: "CELL_COM_LOGES", comRuns: "CELL_COM_RUNS",
-    autres: "CELL_COM_AUTRES", langue: "CELL_LANGUE", vehicule: "CELL_VEHICULE", installation: "CELL_INSTALLATION",
+    autres: "CELL_COM_AUTRES", langue: "CELL_LANGUE", vehicule: "CELL_VEHICULE", immat: "CELL_IMMAT", installation: "CELL_INSTALLATION",
     backstage: "CELL_BACKSTAGE", getIn: "CELL_GET_IN", showDebut: "CELL_SHOW", showFin: "CELL_SHOW_FIN",
     soundDebut: "CELL_SOUND", soundFin: "CELL_SOUND_FIN"
   },
@@ -64,6 +64,9 @@ function burNettoyerChamps_(champs) {
       const h = burHeure_(c[k]);
       if (h === null) erreurs.push("Heure invalide (format 14:30) : " + k);
       else res[k] = h;
+    } else if (k === "immat") {
+      // « aa-123-bb(van);cc-456-dd » -> « AA-123-BB (van); CC-456-DD »
+      res[k] = dispEcrireVehicules_(dispLireVehicules_(burTexte_(c[k], 1000))).slice(0, 1000);
     } else {
       res[k] = burTexte_(c[k]);
     }
@@ -123,7 +126,7 @@ function burArtisteEnregistrer_(p) {
     const lu = k => k in c ? c[k] : String(sheet.getRange(DISP_CFG[BUR_CFG.CHAMPS_FICHE[k]]).getDisplayValue()).trim();
     const plage = (a, b) => [a, b].filter(Boolean).join(" - ");
     const artiste = {};
-    ["nom", "stage", "loge", "jourShow", "hotel", "langue", "vehicule", "installation", "backstage", "getIn", "autres"].forEach(k => {
+    ["nom", "stage", "loge", "jourShow", "hotel", "langue", "vehicule", "immat", "installation", "backstage", "getIn", "autres"].forEach(k => {
       if (k in c) artiste[k] = c[k];
     });
     if ("showDebut" in c || "showFin" in c) artiste.show = plage(lu("showDebut"), lu("showFin"));

@@ -146,7 +146,7 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 
 ## Lot 3 — exports (à compléter avant le gel)
 
-- [ ] [BACK/DATA] **Immatriculations : case dédiée dans chaque fiche artiste.** Il faut créer une section (plaque, modèle, conducteur, jours) dans les fiches, aux colonnes Z à AC, lignes 17 à 26 (voir `IMMAT` dans `Dispatch_Config.gs`), puis la remplir artiste par artiste. Aujourd’hui cette section n’existe pas : l’export « 🚗 Immatriculations » répond « Aucune immatriculation d’artiste dans les fiches ». Les plaques de `_Runners` ne sortent pas non plus tant qu’aucun artiste n’a de plaque : à corriger (liste des runners même sans plaque d’artiste).
+- [x] [BACK/DATA] **Immatriculations : cellule L11 de chaque fiche** (`CELL_IMMAT`), format `AA-123-BB (type ou commentaire); CC-456-DD (type)` (points-virgules, parenthèses facultatives). Page Artistes : une ligne plaque + type par véhicule, bouton « ➕ Ajouter une autre immat ». Export « 🚗 Immatriculations » : une page par jour de show (colonnes Plaque, Type / commentaire, Artiste / équipe) ; les runners de `_Runners` sortent sur chaque jour même sans plaque d'artiste. Plus de colonne conducteur ni de jours par véhicule. ⚠️ Le champ `immat` n'est dans Firestore qu'après un enregistrement depuis l'app ou un réimport (`importFirestoreExecuter` efface `pays`). À tester : nouvelle fiche (L11 vidée à la copie du modèle), export avec et sans plaques.
 - [x] [BACK] Export « 🍽️ Repas par jour » : vérifié sur le classeur de test (PDF et Google Doc créés). Correction `expTitre_` (erreur « reading 'setHeading' ») dans `Exports_Serveur.gs`.
 
 ## 1. Fondations données & API (bloquant)

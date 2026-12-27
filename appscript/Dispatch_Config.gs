@@ -43,6 +43,8 @@ const DISP_CFG = {
   // Infos loges
   CELL_LOGE: "B7",
   CELL_VEHICULE: "E11",
+  // Immatriculations de l'artiste : « AA-123-BB (type ou commentaire); CC-456-DD (type) », séparées par des points-virgules.
+  CELL_IMMAT: "L11",
   CELL_INSTALLATION: "I11",
   CELL_BACKSTAGE: "I12",
 
@@ -50,9 +52,6 @@ const DISP_CFG = {
   // E est vide dans les fiches 2026 : l'appli y met la case « préparé ».
   // REPAS_JOUR / REPAS_HEURE : colonnes jour et heure des lignes REPAS (0 = pas encore créées : jour du show).
   RIDER: { CAT: 1, PRODUIT: 2, QTE: 3, COM: 4, FAIT: 5, INV_TYPE: 6, INV_NOM: 7, INV_PRENOM: 8, INV_COM: 9, REPAS_JOUR: 0, REPAS_HEURE: 0 },
-  // Section IMMATRICULATIONS des fiches (numéros de colonnes, 26 = Z) : à ajuster quand la section sera créée.
-  // JOURS : jour(s) d'accès, ex. « jeudi, vendredi » (vide = jour du show).
-  IMMAT: { PREMIERE_LIGNE: 17, DERNIERE_LIGNE: 26, PLAQUE: 26, MODELE: 27, CONDUCTEUR: 28, JOURS: 29 },
   // Véhicules des runners : colonnes de _Runners (6 = F)
   RUNNERS_COL_PLAQUE: 6,
   RUNNERS_COL_MODELE: 7,

@@ -17,7 +17,7 @@ const IMPORT_CFG = {
   SCOPE: "https://www.googleapis.com/auth/datastore",
   TOKEN_URL: "https://oauth2.googleapis.com/token",
   ARTISTE_CHAMPS: ["nom", "sheet", "stage", "jourShow", "hotel", "show", "soundcheck", "getIn", "comRuns", "comLoges",
-    "comAutres", "langue", "loge", "vehicule", "installation", "backstage", "autres"]
+    "comAutres", "langue", "loge", "vehicule", "immat", "installation", "backstage", "autres"]
 };
 
 // ---------- Conversion vers le format REST de Firestore ----------

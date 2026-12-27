@@ -20,37 +20,30 @@ const EXP_MOIS = {
 // IMMATRICULATIONS
 // ==========================================
 
-// Une page par jour du festival : véhicules des artistes autorisés ce jour-là (colonne jours, sinon jour du show)
-// + véhicules des runners (tous les jours).
+// Une page par jour du festival : véhicules des artistes qui jouent ce jour-là (cellule L11 de la fiche)
+// + véhicules des runners (tous les jours). Sans plaque d'artiste, les pages ne contiennent que les runners.
 function expImmatriculations_() {
   const d = expDonnees_();
   const vehiculesRunners = d.runners.filter(r => r.plaque)
-    .map(r => [r.plaque, r.modele, r.nom, "Runner " + DISP_CFG.NOM_FESTIVAL]);
+    .map(r => [r.plaque, r.modele, "Runner " + DISP_CFG.NOM_FESTIVAL]);
   const pages = Object.keys(DISP_CFG.JOURS_FESTIVAL).map(cle => {
     const lignes = [];
     d.artistes.forEach(a => (a.vehicules || []).forEach(v => {
-      if (expJoursVehicule_(v, a).indexOf(cle) !== -1) lignes.push([v.plaque, v.modele, v.conducteur, a.nom]);
+      if (expCleJour_(a.jourShow) === cle) lignes.push([v.plaque, v.modele, a.nom]);
     }));
     return { cle, artistes: lignes.length, lignes: lignes.concat(vehiculesRunners).sort((x, y) => expPlaque_(x[0]).localeCompare(expPlaque_(y[0]))) };
-  }).filter(p => p.artistes);
-  if (!pages.length) return { ok: false, message: "Aucune immatriculation d'artiste dans les fiches." };
+  }).filter(p => p.artistes || vehiculesRunners.length);
+  if (!pages.length) return { ok: false, message: "Aucune immatriculation (cellule L11 des fiches, ni plaque dans _Runners)." };
 
   return expCreerDoc_("Immatriculations " + DISP_CFG.NOM_FESTIVAL, corps => {
     pages.forEach((p, i) => {
       if (i) corps.appendPageBreak();
       expTitre_(corps, i, "Véhicules autorisés · " + expDateLongue_(p.cle, "fr"));
       expSousTitre_(corps, DISP_CFG.NOM_FESTIVAL + " · " + p.lignes.length + " véhicule(s) · liste du " + expMaintenant_());
-      const table = expTable_(corps, ["Plaque", "Véhicule", "Conducteur", "Artiste / équipe"], p.lignes, [110, 140, 130, 150]);
+      const table = expTable_(corps, ["Plaque", "Type / commentaire", "Artiste / équipe"], p.lignes, [120, 200, 180]);
       for (let r = 1; r < table.getNumRows(); r++) table.getCell(r, 0).editAsText().setBold(true).setFontSize(13);
     });
   });
-}
-
-// « jeudi, vendredi » -> ["jeudi", "vendredi"] ; vide ou illisible -> jour du show
-function expJoursVehicule_(v, a) {
-  const t = String(v.jours || "").toLowerCase();
-  const jours = Object.keys(DISP_CFG.JOURS_FESTIVAL).filter(j => t.indexOf(j) !== -1);
-  return jours.length ? jours : [expCleJour_(a.jourShow)];
 }
 
 function expPlaque_(p) {

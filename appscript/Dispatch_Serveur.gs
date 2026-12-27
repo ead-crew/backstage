@@ -261,9 +261,8 @@ function dispLireFiches_(ss) {
   const artistes = [];
   const lignes = [];
 
-  const I = DISP_CFG.IMMAT;
-  const largeur = Math.max(F.JOUR_FORCE, I.PLAQUE, I.MODELE, I.CONDUCTEUR, I.JOURS, DISP_CFG.RIDER.REPAS_JOUR, DISP_CFG.RIDER.REPAS_HEURE);
-  const hauteur = Math.max(F.DERNIERE_LIGNE, I.DERNIERE_LIGNE);
+  const largeur = Math.max(F.JOUR_FORCE, 12, DISP_CFG.RIDER.REPAS_JOUR, DISP_CFG.RIDER.REPAS_HEURE); // 12 = colonne L (immatriculations)
+  const hauteur = F.DERNIERE_LIGNE;
 
   dispOngletsArtistes_(ss).forEach(sheet => {
     const data = sheet.getRange(1, 1, Math.min(hauteur, sheet.getMaxRows()), Math.min(largeur, sheet.getMaxColumns())).getDisplayValues();
@@ -296,10 +295,11 @@ function dispLireFiches_(ss) {
       autres: cell(DISP_CFG.CELL_COM_AUTRES),
       loge: cell(DISP_CFG.CELL_LOGE),
       vehicule: cell(DISP_CFG.CELL_VEHICULE),
+      immat: cell(DISP_CFG.CELL_IMMAT),
       installation: dispHeureTexte_(cell(DISP_CFG.CELL_INSTALLATION)),
       backstage: dispHeureTexte_(cell(DISP_CFG.CELL_BACKSTAGE))
     };
-    Object.assign(artiste, logLireBlocs_(data), { vehicules: dispLireVehicules_(data) });
+    Object.assign(artiste, logLireBlocs_(data), { vehicules: dispLireVehicules_(artiste.immat) });
     artistes.push(artiste);
 
     for (let row = F.PREMIERE_LIGNE; row <= F.DERNIERE_LIGNE; row++) {
@@ -313,17 +313,18 @@ function dispLireFiches_(ss) {
   return { artistes, lignes };
 }
 
-function dispLireVehicules_(data) {
-  const I = DISP_CFG.IMMAT;
-  const vehicules = [];
-  for (let row = I.PREMIERE_LIGNE; row <= I.DERNIERE_LIGNE; row++) {
-    const v = data[row - 1] || [];
-    const g = c => String(v[c - 1] === undefined ? "" : v[c - 1]).trim();
-    if (g(I.PLAQUE)) {
-      vehicules.push({ plaque: g(I.PLAQUE).toUpperCase(), modele: g(I.MODELE), conducteur: g(I.CONDUCTEUR), jours: I.JOURS ? g(I.JOURS) : "" });
-    }
-  }
-  return vehicules;
+// Cellule L11 : « AA-123-BB (Camion); CC-456-DD (Van, accès backstage) » -> [{ plaque, modele }]. Le type entre parenthèses est facultatif.
+function dispLireVehicules_(texte) {
+  return String(texte || "").split(/[;\n]+/).map(part => {
+    const m = part.trim().match(/^([^(]*?)\s*(?:\((.*?)\)?)?\s*$/);
+    return m ? { plaque: m[1].trim().toUpperCase(), modele: (m[2] || "").trim() } : null;
+  }).filter(v => v && v.plaque);
+}
+
+// Inverse : [{ plaque, modele }] -> texte de la cellule L11.
+function dispEcrireVehicules_(vehicules) {
+  return (vehicules || []).filter(v => v && String(v.plaque || "").trim())
+    .map(v => String(v.plaque).trim().toUpperCase() + (String(v.modele || "").trim() ? " (" + String(v.modele).trim().replace(/[;()]/g, " ") + ")" : "")).join("; ");
 }
 
 // Tableau K:X (display values) -> objet ligne

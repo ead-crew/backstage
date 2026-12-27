@@ -77,6 +77,37 @@ const Bureau = (() => {
       <input type="text" id="b-langue-autre" placeholder="Autre(s) langue(s), séparées par une virgule" value="${esc(autres.join(", "))}" ${autres.length ? "" : "hidden"}>
       <input type="hidden" name="langue" value="${esc(valeur)}" data-orig="${esc(valeur)}"></div>`;
   }
+  // Immatriculations : « AA-123-BB (Camion); CC-456-DD (Van) » dans la cellule L11 ; ici une ligne par véhicule (plaque + type / commentaire).
+  function lireImmat(texte) {
+    return String(texte || "").split(/[;\n]+/).map(p => {
+      const m = p.trim().match(/^([^(]*?)\s*(?:\((.*?)\)?)?\s*$/);
+      return m ? { plaque: m[1].trim().toUpperCase(), type: (m[2] || "").trim() } : null;
+    }).filter(v => v && v.plaque);
+  }
+  function ecrireImmat(liste) {
+    return liste.filter(v => v.plaque.trim()).map(v => v.plaque.trim().toUpperCase() + (v.type.trim() ? " (" + v.type.trim().replace(/[;()]/g, " ") + ")" : "")).join("; ");
+  }
+  function htmlLigneImmat(v) {
+    return `<div class="b-immat-ligne"><input type="text" data-b-immat-plaque placeholder="AA-123-BB" value="${esc(v.plaque)}" autocomplete="off">
+      <input type="text" data-b-immat-type placeholder="Type de véhicule / commentaire" value="${esc(v.type)}" autocomplete="off">
+      <button type="button" class="b-icone" data-b-immat-suppr title="Retirer cette immatriculation" aria-label="Retirer">✕</button></div>`;
+  }
+  function htmlImmat(valeur) {
+    const liste = lireImmat(valeur);
+    const norme = ecrireImmat(liste);
+    return `<div class="large b-immat" id="b-immat"><span>Immatriculations</span>
+      <div id="b-immat-lignes">${(liste.length ? liste : [{ plaque: "", type: "" }]).map(htmlLigneImmat).join("")}</div>
+      <button type="button" class="bouton gris" data-b-immat-ajout>➕ Ajouter une autre immat</button>
+      <input type="hidden" name="immat" value="${esc(norme)}" data-orig="${esc(norme)}"></div>`;
+  }
+  function recalculerImmat() {
+    const z = document.getElementById("b-immat");
+    if (!z) return;
+    const liste = [...z.querySelectorAll(".b-immat-ligne")].map(l => ({
+      plaque: l.querySelector("[data-b-immat-plaque]").value, type: l.querySelector("[data-b-immat-type]").value }));
+    z.querySelector("[name=immat]").value = ecrireImmat(liste);
+  }
+
   function recalculerLangues() {
     const z = document.getElementById("b-langues");
     if (!z) return;
@@ -465,6 +496,7 @@ const Bureau = (() => {
         ${champ("backstage", "Backstage", a.backstage || "", { h24: true })}
         ${champ("hotel", "Hôtel", a.hotel || "", { select: optionsListe(nomsHotels()) })}
         ${champ("vehicule", "Véhicule", a.vehicule || "")}
+        ${htmlImmat(a.immat || "")}
         ${aRole("president", "creation-rider", "admin") ? `<span id="b-contacts" class="b-contacts">${champ("tel", "Téléphone (WhatsApp)", "")}${champ("infosContact", "Autres contacts / emails", "", { zone: true, lignes: 5 })}</span>` : ""}
         ${champ("comRuns", "Commentaires runs", a.comRuns || "", { zone: true })}
         ${champ("comLoges", "Commentaires loges / cuisine", a.comLoges || "", { zone: true })}
@@ -500,7 +532,7 @@ const Bureau = (() => {
 
   function htmlInfosLecture(a) {
     const ligne = (l, v) => v ? `<div class="l-kv"><span>${l}</span><b>${esc(v)}</b></div>` : "";
-    return ligne("Show", a.show) + ligne("Soundcheck", a.soundcheck) + ligne("Get-in", a.getIn) + ligne("Hôtel", a.hotel) + ligne("Loge", a.loge) +
+    return ligne("Show", a.show) + ligne("Soundcheck", a.soundcheck) + ligne("Get-in", a.getIn) + ligne("Hôtel", a.hotel) + ligne("Loge", a.loge) + ligne("Immatriculations", ecrireImmat(lireImmat(a.immat))) +
       ligne("Commentaires loges", a.comLoges) + ligne("Commentaires runs", a.comRuns) + ligne("Autres", a.comAutres);
   }
 
@@ -1026,10 +1058,18 @@ const Bureau = (() => {
   // ---------- Événements ----------
 
   function clic(e) {
-    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code]");
+    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-immat-ajout],[data-b-immat-suppr]");
     if (!t) return;
     const d = t.dataset;
-    if ("bAller" in d) {
+    if ("bImmatAjout" in d) {
+      const z = document.getElementById("b-immat-lignes");
+      z.insertAdjacentHTML("beforeend", htmlLigneImmat({ plaque: "", type: "" }));
+      z.lastElementChild.querySelector("input").focus();
+    } else if ("bImmatSuppr" in d) {
+      const l = t.closest(".b-immat-ligne"), z = l.parentElement;
+      if (z.children.length > 1) l.remove(); else l.querySelectorAll("input").forEach(i => { i.value = ""; });
+      recalculerImmat();
+    } else if ("bAller" in d) {
       if ("bJour" in d) { S.jourFiltre = d.bJour; }
       if ("bFiche" in d) S.fichePrevue = d.bFiche; // ouverte au démarrage de la page Artistes
       if (d.bAller === "dispatch" || d.bAller === "loges" || d.bAller === "moi" || PAGES.indexOf(d.bAller) !== -1) App.aller(d.bAller);
@@ -1066,7 +1106,8 @@ const Bureau = (() => {
 
   function saisie(e) {
     const el = e.target;
-    if ((el.dataset && (el.dataset.bLangue !== undefined || el.dataset.bLangueAutre !== undefined)) || el.id === "b-langue-autre") recalculerLangues();
+    if (el.dataset && (el.dataset.bImmatPlaque !== undefined || el.dataset.bImmatType !== undefined)) recalculerImmat();
+    else if ((el.dataset && (el.dataset.bLangue !== undefined || el.dataset.bLangueAutre !== undefined)) || el.id === "b-langue-autre") recalculerLangues();
     else if (el.id === "b-recherche") {
       S.recherche = el.value;
       const z = $b("#b-liste"); if (z) z.innerHTML = htmlListeArtistes();

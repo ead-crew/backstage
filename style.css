@@ -357,3 +357,11 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
   .b-droite [data-b-retour].l-retour { display: none; }
   .b-artiste.sel { outline: 2px solid #2f6fed; background: #f4f8ff; }
 }
+
+/* Immatriculations : une ligne plaque + type / commentaire par véhicule */
+.b-immat { display: grid; gap: 6px; }
+.b-immat > span { font-size: 12.5px; color: #656d76; }
+.b-immat-ligne { display: grid; grid-template-columns: minmax(110px, 170px) 1fr auto; gap: 6px; margin-bottom: 6px; }
+.b-immat-ligne input { font: inherit; padding: 8px 10px; border: 1px solid #d0d4da; border-radius: 8px; min-width: 0; }
+.b-immat-ligne input[data-b-immat-plaque] { text-transform: uppercase; font-weight: 600; }
+.b-immat > .bouton { justify-self: start; }

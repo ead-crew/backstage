@@ -67,14 +67,15 @@ describe("Statuts automatiques", () => {
     assert.equal(appels[0].opts.avant, "En Route");
   });
 
-  it("Artiste OK -> Terminé : arrivé à moins de 500 m de la destination", () => {
-    const { T, appels } = monde("Artiste OK");
+  it("Artiste OK -> Terminé : jamais automatique, seulement proposé à moins de 500 m", () => {
+    const { T, appels, propositions } = monde("Artiste OK");
     T.surPosition(fix(decale(FEST, 5000), 5));
     T.surPosition(fix(decale(FEST, 400), 20));
     assert.equal(appels.length, 0);
     T.surPosition(fix(decale(FEST, 300), 10));
-    assert.equal(appels.length, 1);
-    assert.equal(appels[0].statut, "Terminé");
+    assert.equal(appels.length, 0);
+    assert.equal(propositions.length, 1);
+    assert.match(propositions[0].innerHTML, /Terminé/);
   });
 
   it("à 800 m de la destination : pas de changement", () => {
@@ -115,19 +116,20 @@ describe("Statuts automatiques", () => {
     assert.equal(appels.length, 0);
   });
 
-  it("après « Annuler », la même transition ne se refait pas seule", async () => {
-    const { T, appels, runs } = monde("Artiste OK");
-    T.surPosition(fix(decale(FEST, 5000), 5));
-    T.surPosition(fix(FEST, 10));
-    T.surPosition(fix(FEST, 10));
-    assert.equal(runs[0].statut, "Terminé");
-    await T.annuler("r1");
+  it("après « Annuler » d'un Artiste OK automatique, il ne se refait pas seul", async () => {
+    const { T, appels, runs } = monde("En Route");
+    T.surPosition(fix(PU, 5));
+    T.surPosition(fix(PU, 5));
+    T.surPosition(fix(decale(PU, 900), 10));
+    T.surPosition(fix(decale(PU, 950), 10));
     assert.equal(runs[0].statut, "Artiste OK");
+    await T.annuler("r1");
+    assert.equal(runs[0].statut, "En Route");
     assert.equal(appels.at(-1).opts.auto, false);
     const avant = appels.length;
-    T.surPosition(fix(FEST, 10));
-    T.surPosition(fix(FEST, 10));
-    T.surPosition(fix(FEST, 10));
+    T.surPosition(fix(decale(PU, 1000), 10));
+    T.surPosition(fix(decale(PU, 1000), 10));
+    T.surPosition(fix(decale(PU, 1000), 10));
     assert.equal(appels.length, avant);
   });
 });

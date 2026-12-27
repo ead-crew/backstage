@@ -196,7 +196,8 @@ window.Terrain = (function () {
       const cle = r.key + "|" + cible;
       COMPTEURS[cle] = ok ? (COMPTEURS[cle] || 0) + 1 : 0;
       if (!ok || st.bloque[cible] || st.refuse[cible] || PROPOSITIONS[r.key]) return;
-      if (apresTrou) proposer(r, cible); // suivi interrompu : on demande, on ne change pas seul
+      // « Terminé » se valide toujours à la main : l'appli propose seulement. « Artiste OK » est automatique, sauf suivi interrompu.
+      if (apresTrou || (cible === "Terminé" && COMPTEURS[cle] >= FIXES_MIN)) proposer(r, cible);
       else if (COMPTEURS[cle] >= FIXES_MIN) appliquer(r, cible);
     });
   }
@@ -244,7 +245,7 @@ window.Terrain = (function () {
 
   // ---------- Proposition après un suivi interrompu ----------
 
-  const LIBELLE_PROPOSITION = { "Artiste OK": "Tu as quitté le lieu de départ.", "Terminé": "Tu es arrivé à destination." };
+  const LIBELLE_PROPOSITION = { "Artiste OK": "Tu as quitté le lieu de départ.", "Terminé": "Tu es arrivé à destination : valide le run." };
 
   function proposer(r, cible) {
     PROPOSITIONS[r.key] = cible;
@@ -257,7 +258,7 @@ window.Terrain = (function () {
     b.dataset.key = r.key;
     b.dataset.cible = cible;
     b.innerHTML = `<div class="txt"><b>📍 ${esc(LIBELLE_PROPOSITION[cible] || "")}</b>
-      <span>Le suivi GPS a été interrompu : passer ce run à « ${esc(cible)} » ?</span></div>
+      <span>${cible === "Terminé" ? "Marquer" : "Le suivi GPS a été interrompu : passer"} ce run ${cible === "Terminé" ? "comme" : "à"} « ${esc(cible)} » ?</span></div>
       <button class="bouton" data-t-oui>Oui</button><button class="bouton gris" data-t-non>Non</button>`;
   }
 

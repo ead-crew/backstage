@@ -73,7 +73,7 @@ Ordinateur, classeur 2026 (copie de test).
 ## Lot 4 : terrain (à faire sur téléphones réels, en juillet)
 - [ ] Mes runs : photo et nom de l'artiste ; drapeau seulement pour un artiste non français (pays renseigné dans sa fiche) ; photo toujours là après passage en mode avion.
 - [ ] Appuyer sur une étape déjà faite : confirmation « Revenir à … ? ».
-- [ ] Statuts automatiques (Android et iPhone, appli ouverte) : « En Route », rester près du pick-up, repartir → « Artiste OK » tout seul, mention « 🤖 Statut passé automatiquement » ; arriver à moins de 500 m de la destination → « Terminé ».
+- [ ] Statuts automatiques (Android et iPhone, appli ouverte) : « En Route », rester près du pick-up, repartir → « Artiste OK » tout seul, mention « 🤖 Statut passé automatiquement » ; arriver à moins de 500 m de la destination → bandeau « marquer Terminé ? » (jamais automatique : validation à la main).
 - [ ] Bouton « Annuler » : retour au statut d'avant, et la transition ne se refait pas seule.
 - [ ] Dispatch : mention « 🤖 auto » sur le run.
 - [ ] Suivi interrompu (appli fermée puis rouverte après être reparti) : bandeau « passer à … ? », Oui / Non, aucun changement seul.

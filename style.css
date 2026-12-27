@@ -300,7 +300,8 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .b-a-texte { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .b-a-texte small { color: #656d76; font-size: 12.5px; }
 .b-details > summary { cursor: pointer; font-weight: 700; }
-.b-details > summary.b-bloc-titre { margin-bottom: 0; }
+.b-details > summary.b-bloc-titre { margin-bottom: 0; justify-content: flex-start; }
+.b-details > summary.b-bloc-titre > :last-child:not(b) { margin-left: auto; } /* compteur ou bouton à droite, le titre reste à gauche */
 .b-details[open] > summary.b-bloc-titre { margin-bottom: 8px; }
 /* En flex, le triangle natif de <summary> disparaît : on le remplace par une flèche qui indique l'état. */
 .b-details > summary.b-bloc-titre::before { content: "▸"; margin-right: 6px; color: #656d76; }

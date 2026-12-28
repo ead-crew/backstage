@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.28-b";
+const VERSION = "2026.12.28-c";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -355,7 +355,7 @@ function afficherConnexion(message) {
       <h1>🚐 EAD Backstage</h1>
       <p>${esc(CFG.FESTIVAL)} · runs et loges</p>
       <input id="cNom" placeholder="Ton prénom" autocomplete="username" required>
-      <input id="cCode" placeholder="Code personnel" inputmode="numeric" autocomplete="current-password" type="password" required>
+      <input id="cCode" placeholder="Code personnel" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="current-password" type="password" required>
       <button class="bouton" type="submit">Se connecter</button>
       <p id="cMessage" style="color:#a40e26">${esc(message || "")}</p>
       <p>Pas de code ? Demande-le au dispatch.</p>
@@ -413,6 +413,7 @@ function seDeconnecter(expiree) {
   if (window.Dispatch) Dispatch.fermer();
   if (window.Carte) Carte.fermer();
   if (window.Bureau) Bureau.fermer();
+  if (window.Guide) Guide.fermer();
   afficherConnexion(expiree ? "Session expirée, reconnecte-toi." : "");
 }
 
@@ -441,7 +442,8 @@ function lancer() {
   demarrerRunsFirestore();
   clearInterval(A.minuteur);
   A.minuteur = setInterval(sonder, (CFG.POLL_SECONDES || 15) * 1000);
-  activerNotifs(true);
+  // Le guide de démarrage s'ouvre une fois, quand la réactivation silencieuse des notifications est passée (pour ne pas proposer ce qui est déjà fait).
+  activerNotifs(true).catch(() => {}).then(() => { if (window.Guide) Guide.proposer(); });
 }
 
 function dessinerOnglets() {
@@ -942,9 +944,8 @@ function etatNotifs() {
 function rendreMoi() {
   const texteSaisi = $("#mPartageTexte") ? $("#mPartageTexte").value : "";
   const roles = A.moi.roles.map(r => ({ runner: "Runner", loges: "Loges", "dispatch-run": "Dispatch", president: "Président", "creation-rider": "Création rider", cuisine: "Cuisine", media: "Média", admin: "Admin" }[r] || r)).join(", ");
-  const installer = estInstallee() ? "" : `<div class="bloc"><b>📲 Installer l'appli</b><div class="info">${estIOS()
-    ? "Safari : bouton Partager ⬆️ puis « Sur l'écran d'accueil »."
-    : "Chrome : menu ⋮ puis « Installer l'application » (ou « Ajouter à l'écran d'accueil »)."}</div></div>`;
+  const installer = `<div class="bloc"><b>🧭 Guide de démarrage</b><div class="info">Installer l'appli, autoriser les notifications et la localisation, pas à pas.</div>
+    <div class="ligne"><button class="bouton gris" id="mGuide">Ouvrir le guide</button></div></div>`;
   $("#vue").innerHTML = `
     <div class="bloc moi"><h2>${esc(A.moi.nom)}</h2><div class="info">${esc(roles)}${A.moi.runner ? " · runner « " + esc(A.moi.runner) + " »" : ""}</div></div>
     ${installer}
@@ -972,6 +973,7 @@ function rendreMoi() {
     if (!activer && !confirm("Revenir à la normale ? Les fiches seront recopiées dans Firestore avant de rouvrir les modifications.")) return;
     basculerSecours(activer);
   };
+  $("#mGuide").onclick = () => Guide.ouvrir();
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
   $("#mBaseTester").onclick = async () => {
@@ -1300,7 +1302,25 @@ function ouvrirOngletDemande(cle) {
 // Appli ouverte depuis une notification (« ?onglet=runs ») : l'adresse est nettoyée, l'onglet est choisi au démarrage.
 const ONGLET_DEMANDE = new URLSearchParams(location.search).get("onglet");
 if (ONGLET_DEMANDE) history.replaceState(null, "", location.pathname + location.hash);
-if (A.jeton && A.moi) {
+// Lien magique WhatsApp (« #lien=… ») : le jeton est dans le fragment, qui n'est jamais envoyé à un serveur ni lu par l'aperçu
+// de WhatsApp. Il est retiré de l'adresse tout de suite, puis échangé une seule fois contre une session.
+const LIEN_MAGIQUE = (location.hash.match(/[#&]lien=([\w-]{32,128})/) || [])[1] || "";
+if (LIEN_MAGIQUE) history.replaceState(null, "", location.pathname + location.search);
+if (LIEN_MAGIQUE) {
+  $("#racine").innerHTML = `<div class="connexion"><p>Connexion…</p></div>`;
+  api("connexionLien", { lien: LIEN_MAGIQUE, appareil: idAppareil() }).then(res => {
+    if (!res.ok) throw new Error(res.message);
+    A.jeton = res.token;
+    A.moi = res.utilisateur;
+    localStorage.setItem("ead_jeton", A.jeton);
+    localStorage.setItem("ead_moi", JSON.stringify(A.moi));
+    localStorage.setItem("ead_dernier_nom", res.utilisateur.nom);
+    lancer();
+  }).catch(err => {
+    if (A.jeton && A.moi) lancer();
+    else afficherConnexion(err.message + " Utilise ton identifiant et ton code.");
+  });
+} else if (A.jeton && A.moi) {
   if (ONGLET_DEMANDE && ongletsVisibles().some(o => o.cle === ONGLET_DEMANDE)) A.onglet = ONGLET_DEMANDE;
   lancer();
 } else afficherConnexion();

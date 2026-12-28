@@ -11,6 +11,10 @@
 const API_ROLES = ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner", "media"];
 const API_ROLES_ALIAS = { dispatch: "dispatch-run" };
 
+// Rôles qui donnent accès à des données sensibles (téléphones, e-mails, allergies, écriture des runs) :
+// leur code personnel est plus long (Api_Comptes.gs) et leur lien de connexion expire plus vite.
+const API_ROLES_SENSIBLES = ["admin", "president", "dispatch-run"];
+
 // Droits par capacité : une capacité est accordée si l'utilisateur a au moins un des rôles listés.
 const API_CAPACITES = {
   statut: ["dispatch-run", "admin"],

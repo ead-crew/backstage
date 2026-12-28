@@ -33,6 +33,7 @@ function apiRouter_(req) {
   const p = req.params || {};
   try {
     if (req.action === "connexion") return apiConnexion_(p.nom, p.code, p.appareil);
+    if (req.action === "connexionLien") return apiConnexionLien_(p.lien, p.appareil);
 
     const user = apiUtilisateurDuJeton_(req.token);
     if (!user) return { ok: false, auth: false, message: "Session expirée, reconnecte-toi." };

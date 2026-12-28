@@ -414,20 +414,18 @@ function burCompteEnregistrer_(user, p) {
   });
 }
 
-// Génère un nouveau code à 6 chiffres. Renvoyé une seule fois (jamais stocké en clair) pour l'envoi par WhatsApp.
+// Génère un nouveau code (6 chiffres, ou 10 caractères pour admin / président / dispatch-run) et un lien de connexion à usage unique.
+// Renvoyés une seule fois (le code n'est jamais stocké en clair, le lien seulement par empreinte) pour l'envoi par WhatsApp.
 function burCompteNouveauCode_(p) {
   return dispAvecVerrou_(() => {
     API_COMPTES_CACHE = null;
     const compte = apiCompteParNom_(p.nom);
     if (!compte) return { ok: false, message: "Compte introuvable." };
-    // Entier 0-999999 tiré de 4 octets aléatoires : pas de biais notable pour un code à usage unique.
-    const octets = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now(), Utilities.Charset.UTF_8);
-    const n = ((octets[0] & 255) * 16777216 + (octets[1] & 255) * 65536 + (octets[2] & 255) * 256 + (octets[3] & 255)) % 1000000;
-    const code = String(n).padStart(6, "0");
-    dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.CODE).setValue(apiHash_(code));
-    apiOublierAppareils_(compte.nom); // nouveau code : les appareils connus de l'ancien ne le restent pas
+    const code = apiNouveauCode_(compte);
+    apiDefinirCode_(compte, code); // nouveau code : anciens appareils connus, anciens liens et compteurs d'essais remis à zéro
+    const lien = apiCreerLien_(compte);
     API_COMPTES_CACHE = null;
     const tel = String(dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.TEL).getValue() || "").trim();
-    return { ok: true, nom: compte.nom, code: code, tel: tel };
+    return { ok: true, nom: compte.nom, code: code, lien: lien.jeton, lienHeures: lien.heures, tel: tel };
   });
 }

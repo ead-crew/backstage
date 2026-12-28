@@ -1311,9 +1311,9 @@ const Bureau = (() => {
     if (!res.ok) return;
     chargerComptes();
     ouvrirModal(`<div class="b-code-modal"><h3>Code de ${esc(res.nom)}</h3><div class="b-code">${esc(res.code)}</div>
-      <div class="b-info">Ce code n'est affiché qu'une seule fois. Envoie-le tout de suite par WhatsApp.</div>
+      <div class="b-info">Ce code et le lien ne sont affichés qu'une seule fois. Envoie-les tout de suite par WhatsApp : le lien connecte en un clic (usage unique, valable ${esc(String(res.lienHeures || ""))} h), l'identifiant et le code servent si la personne est déconnectée.</div>
       <label>Numéro WhatsApp (laisse vide pour choisir le contact dans WhatsApp)<input id="b-code-tel" inputmode="tel" placeholder="06 12 34 56 78" value="${esc(res.tel || "")}"></label>
-      <div class="ligne"><a class="bouton" id="b-code-lien" target="_blank" rel="noopener" data-b-code="${esc(res.code)}" data-b-nom="${esc(res.nom)}">📲 Envoyer par WhatsApp</a>
+      <div class="ligne"><a class="bouton" id="b-code-lien" target="_blank" rel="noopener" data-b-code="${esc(res.code)}" data-b-nom="${esc(res.nom)}" data-b-jeton="${esc(res.lien || "")}" data-b-heures="${esc(String(res.lienHeures || ""))}">📲 Envoyer par WhatsApp</a>
       <button class="bouton gris" data-b-fermer>Fermer</button></div></div>`);
     majLienCode();
   }
@@ -1322,9 +1322,13 @@ const Bureau = (() => {
     const a = document.getElementById("b-code-lien");
     if (!a) return;
     const appli = new URL("./", location.href).href;
-    const texte = "Salut " + a.dataset.bNom + " ! Voici l'appli EAD Backstage : " + appli
-      + "\nOuvre le lien puis installe-la sur ton téléphone (« Ajouter à l'écran d'accueil »)."
-      + "\n\nTon identifiant : " + a.dataset.bNom + "\nTon code personnel : " + a.dataset.bCode + "\nNe le partage avec personne.";
+    // Lien magique : le jeton est dans le fragment (#lien=), jamais envoyé à un serveur ; il sert une seule fois.
+    const connexion = a.dataset.bJeton ? appli + "#lien=" + a.dataset.bJeton : appli;
+    const texte = "Salut " + a.dataset.bNom + " ! Voici l'appli EAD Backstage."
+      + "\n\n1) Ouvre ce lien : tu es connecté directement (il ne marche qu'une fois" + (a.dataset.bHeures ? ", valable " + a.dataset.bHeures + " h" : "") + ") :\n" + connexion
+      + "\nPuis installe l'appli sur ton téléphone (« Ajouter à l'écran d'accueil »)."
+      + "\n\n2) Si tu es déconnecté un jour, reconnecte-toi avec :\nIdentifiant : " + a.dataset.bNom + "\nCode : " + a.dataset.bCode
+      + "\n(Appli : " + appli + ")\nNe partage rien de tout ça avec personne.";
     const lien = App.whatsapp(document.getElementById("b-code-tel").value);
     a.href = (lien || "https://wa.me/") + "?text=" + encodeURIComponent(texte);
   }

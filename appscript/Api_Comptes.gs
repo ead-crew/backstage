@@ -6,12 +6,14 @@
  * Code : 6 chiffres, ou 10 caractères pour les rôles sensibles (API_ROLES_SENSIBLES, minimum 8 exigé à la connexion).
  * Codes hachés en HMAC-SHA-256 itéré avec un secret serveur (Script Properties), jamais dans la feuille.
  * Blocage progressif après ESSAIS_MAX échecs : 10 min, puis 1 h, puis 24 h ; les admins sont prévenus par notification.
- * Session de 10 jours stockée côté serveur.
+ * Session stockée côté serveur : 3 jours, renouvelée à chaque usage (au plus une écriture par jour), 10 jours au maximum
+ * depuis la connexion. L'admin peut déconnecter un compte ou tout le monde (action « sessionsRevoquer »).
  */
 
 const API_CFG = {
   SHEET_COMPTES: "_Comptes App",
-  DUREE_SESSION_JOURS: 10,
+  DUREE_SESSION_JOURS: 3,
+  SESSION_MAX_JOURS: 10,
   ESSAIS_MAX: 5,
   BLOCAGE_MINUTES: 10,
   BLOCAGE_PALIERS_MINUTES: [10, 60, 1440], // 1er, 2e puis 3e blocage et suivants
@@ -55,7 +57,7 @@ function apiCompteParNom_(nom) {
 }
 
 function apiProfil_(user) {
-  return { nom: user.nom, roles: user.roles, runner: user.runner };
+  return { nom: user.nom, roles: user.roles, runner: user.runner, notifsDiscretes: apiNotifsDiscret_(user.nom) };
 }
 
 // Limite des essais de code, sans qu'un inconnu puisse enfermer dehors les vrais utilisateurs :
@@ -124,8 +126,9 @@ function apiOuvrirSession_(props, compte, cleNom, empreinte) {
   }
   apiPurgerSessions_(props);
   const jeton = Utilities.getUuid() + Utilities.getUuid();
-  const fin = Date.now() + API_CFG.DUREE_SESSION_JOURS * 86400000;
-  props.setProperty("API_SESSION_" + apiHash_(jeton), JSON.stringify({ nom: compte.nom, fin }));
+  const debut = Date.now();
+  const fin = debut + API_CFG.DUREE_SESSION_JOURS * 86400000;
+  props.setProperty("API_SESSION_" + apiHash_(jeton), JSON.stringify({ nom: compte.nom, fin, debut }));
   dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.DERNIERE).setValue(new Date());
   return { ok: true, token: jeton, utilisateur: apiProfil_(compte), jetonFirebase: apiJetonFirebase_(compte) };
 }
@@ -310,6 +313,8 @@ function apiDefinirCode_(compte, code) {
   const props = PropertiesService.getScriptProperties();
   props.deleteProperty("API_BLOC_compte_" + cleNom); // un nouveau code remet les compteurs à zéro
   apiRetirerLiens_(props, compte.nom);
+  // Un nouveau code (téléphone perdu, code compromis) ferme les sessions ouvertes, sauf celle de l'admin qui le génère pour lui-même.
+  if (apiNormaliser_(API_UTILISATEUR) !== cleNom) apiRevoquerSessions_(compte.nom, null);
 }
 
 function apiSecret_() {
@@ -354,16 +359,49 @@ function apiCodeValide_(compte, code) {
 
 function apiUtilisateurDuJeton_(jeton) {
   if (!jeton) return null;
-  const brut = PropertiesService.getScriptProperties().getProperty("API_SESSION_" + apiHash_(jeton));
+  const props = PropertiesService.getScriptProperties();
+  const cle = "API_SESSION_" + apiHash_(jeton);
+  const brut = props.getProperty(cle);
   if (!brut) return null;
   const session = JSON.parse(brut);
-  if (session.fin < Date.now()) return null;
+  const maintenant = Date.now();
+  if (session.fin < maintenant) return null;
+  // Anciennes sessions (10 jours, sans « debut ») : le plafond se calcule depuis la fin.
+  const debut = session.debut || session.fin - API_CFG.SESSION_MAX_JOURS * 86400000;
+  const limite = debut + API_CFG.SESSION_MAX_JOURS * 86400000;
+  if (limite < maintenant) return null;
   const compte = apiCompteParNom_(session.nom);
-  return compte && compte.actif && compte.roles.length ? compte : null;
+  if (!compte || !compte.actif || !compte.roles.length) return null;
+  // Session glissante : renouvelée au plus une fois par jour, jamais au-delà du plafond depuis la connexion.
+  const dureeMs = API_CFG.DUREE_SESSION_JOURS * 86400000;
+  if (session.fin - maintenant < dureeMs - 86400000) {
+    props.setProperty(cle, JSON.stringify({ nom: session.nom, debut, fin: Math.min(maintenant + dureeMs, limite) }));
+  }
+  return compte;
 }
 
 function apiDeconnexion_(jeton) {
   PropertiesService.getScriptProperties().deleteProperty("API_SESSION_" + apiHash_(jeton));
+}
+
+// Ferme les sessions d'un compte (nom), ou de tous les comptes (nom vide). « sauf » = jeton de session à garder (celui de l'admin).
+// Les liens magiques non utilisés du compte sont retirés aussi. Renvoie le nombre de sessions fermées.
+function apiRevoquerSessions_(nom, sauf) {
+  const props = PropertiesService.getScriptProperties();
+  const cible = nom ? apiNormaliser_(nom) : "";
+  const gardee = sauf ? "API_SESSION_" + apiHash_(sauf) : "";
+  const toutes = props.getProperties();
+  let fermees = 0;
+  Object.keys(toutes).forEach(k => {
+    if (k.indexOf("API_SESSION_") !== 0 || k === gardee) return;
+    try {
+      if (cible && apiNormaliser_(JSON.parse(toutes[k]).nom) !== cible) return;
+    } catch (err) { /* propriété abîmée : supprimée */ }
+    props.deleteProperty(k);
+    fermees++;
+  });
+  if (cible) apiRetirerLiens_(props, nom);
+  return fermees;
 }
 
 function apiPurgerSessions_(props) {

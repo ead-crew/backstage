@@ -25,6 +25,34 @@ function doPost(e) {
   return apiJson_(apiRouter_(req));
 }
 
+// Requêtes par minute et par session (l'appli en envoie ~4 par minute au repos ; la marge couvre le renvoi d'une file hors ligne).
+const API_LIMITE_PAR_MINUTE = 120;
+
+function apiLimiteAtteinte_(jeton) {
+  const cache = CacheService.getScriptCache();
+  const cle = "api_rl_" + String(jeton).slice(0, 16) + "_" + Math.floor(Date.now() / 60000);
+  const n = Number(cache.get(cle) || 0) + 1;
+  cache.put(cle, String(n), 120);
+  return n > API_LIMITE_PAR_MINUTE;
+}
+
+// Journal d'audit (onglet _Journal du classeur) des actions sensibles : comptes, sessions, créations d'artistes,
+// renommages d'inventaire et exports de données personnelles. L'action est notée à la demande, même si elle est refusée ensuite
+// (le détail du refus n'est pas dans le journal). Les statuts de runs et le mode secours ont déjà leur propre journal.
+const API_ACTIONS_AUDIT = ["compteEnregistrer", "compteNouveauCode", "sessionsRevoquer", "artisteEnregistrer", "inventaireImporter",
+  "inventaireRenommer", "exportFdr", "exportRiders", "exportRepas", "exportImmat", "exportCommande", "recapFdr", "texteRuns"];
+
+function apiAuditer_(user, action, p) {
+  if (API_ACTIONS_AUDIT.indexOf(action) === -1) return;
+  try {
+    const detail = ["nom", "id", "idArtiste", "sheet", "jour", "tous"].filter(k => p[k] !== undefined && p[k] !== "")
+      .map(k => k + "=" + String(p[k]).slice(0, 40)).join(" ").slice(0, 200);
+    dispFeuilleJournal_(dispSs_()).appendRow([new Date(), user.nom, "", "", "Audit : " + action, "", "", detail]);
+  } catch (err) {
+    console.error("Journal d'audit : " + err.message);
+  }
+}
+
 function apiJson_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -41,6 +69,10 @@ function apiRouter_(req) {
     const est = role => user.roles.indexOf(role) !== -1;
     const peut = capacite => apiPeut_(user, capacite);
     const refus = { ok: false, message: "Ton compte n'a pas accès à cette action." };
+
+    // Plafond de requêtes par session : un jeton volé ou un téléphone qui boucle ne peut pas épuiser les quotas Apps Script.
+    if (apiLimiteAtteinte_(req.token)) return { ok: false, message: "Trop de requêtes : patiente une minute." };
+    apiAuditer_(user, req.action, p);
 
     // Mode secours (Secours_Serveur.gs) : réglage lisible par tous, modifiable par l'admin seulement.
     if (req.action === "secours") return { ok: true, secours: secoursEtat_() };
@@ -77,8 +109,21 @@ function apiRouter_(req) {
         return refus;
       case "abonnerPush":
         return apiAbonnerPush_(user, p.jeton);
-      case "testPush":
+      case "testPush": {
+        // Une notification de test toutes les 30 s au plus par compte (pas de spam vers les appareils).
+        const cleTest = "api_test_push_" + apiNormaliser_(user.nom);
+        if (CacheService.getScriptCache().get(cleTest)) return { ok: false, message: "Patiente quelques secondes avant un nouveau test." };
+        CacheService.getScriptCache().put(cleTest, "1", 30);
         return apiEnvoyerPush_([user.nom], "🔔 Test", "Les notifications marchent sur cet appareil.");
+      }
+      case "notifsDiscret":
+        return apiReglerNotifsDiscret_(user, p.actif === true);
+      case "sessionsRevoquer": {
+        // Admin : déconnecte un compte (nom) ou tout le monde (tous), sauf la session de l'admin qui le demande.
+        if (!est("admin")) return refus;
+        if (p.tous !== true && !String(p.nom || "").trim()) return { ok: false, message: "Indique le compte à déconnecter." };
+        return { ok: true, fermees: apiRevoquerSessions_(p.tous === true ? "" : String(p.nom), req.token) };
+      }
       case "enregistrerRun":
         return peut("runsEdition") ? dispEnregistrerRun_(p) : refus;
       case "ajouterRun":

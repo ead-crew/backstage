@@ -1277,7 +1277,8 @@ const Bureau = (() => {
         <div class="b-nom"><b>${esc(x.nom)}</b> ${x.actif ? "" : `<em class="b-hors">désactivé</em>`}
           <small>${x.roles.map(r => esc(ROLES[r] || r)).join(", ") || "aucun rôle"}${x.runner ? " · runner « " + esc(x.runner) + " »" : ""}</small>
           <small>Dernière connexion : ${jour(x.derniere)} · ${x.aCode ? "code défini" : "⚠️ pas de code"}</small></div>
-        <div class="ligne"><button class="bouton gris" data-b-compte-modifier="${i}">Modifier</button><button class="bouton gris" data-b-compte-code="${i}">🔑 Nouveau code</button></div></div>`).join("")}
+        <div class="ligne"><button class="bouton gris" data-b-compte-modifier="${i}">Modifier</button><button class="bouton gris" data-b-compte-code="${i}">🔑 Nouveau code</button><button class="bouton gris" data-b-compte-deco="${i}">🚪 Déconnecter</button></div></div>`).join("")}
+      <div class="b-barre"><button class="bouton rouge" data-b-compte-deco="tous">🚪 Déconnecter tout le monde</button></div>
       <div class="b-info">Synchronisé avec l'onglet « _Comptes App » du classeur. Les droits s'additionnent quand un compte a plusieurs rôles.</div>`;
   }
 
@@ -1302,6 +1303,17 @@ const Bureau = (() => {
     App.toast("Enregistrement du compte…");
     const res = await appel("compteEnregistrer", params, "Compte enregistré ✓");
     if (res.ok) chargerComptes();
+  }
+
+  // Ferme les sessions d'un compte, ou de tous (sauf la tienne). Les personnes devront se reconnecter avec leur code ou un lien.
+  async function deconnecterCompte(i) {
+    const tous = i === "tous";
+    const x = tous ? null : S.comptes.comptes[Number(i)];
+    const question = tous ? "Déconnecter TOUS les comptes (sauf le tien) ? Chacun devra se reconnecter avec son code ou un lien."
+      : "Déconnecter " + x.nom + " de tous ses appareils ? Il devra se reconnecter avec son code ou un lien.";
+    if (!confirm(question)) return;
+    const res = await appel("sessionsRevoquer", tous ? { tous: true } : { nom: x.nom });
+    if (res.ok) App.toast(res.fermees + " session(s) fermée(s) ✓");
   }
 
   async function nouveauCode(i) {
@@ -1336,7 +1348,7 @@ const Bureau = (() => {
   // ---------- Événements ----------
 
   function clic(e) {
-    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-run-edit],[data-b-run-suppr],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-immat-ajout],[data-b-immat-suppr],[data-b-cmd-four],[data-b-cmd-cat],[data-b-cmd-reset],[data-b-cmd-col],[data-b-cmd-copier],[data-b-cmd-export]");
+    const t = e.target.closest("[data-b-aller],[data-b-ouvrir],[data-b-retour],[data-b-nouvel-artiste],[data-b-jour],[data-b-cat],[data-b-qte],[data-b-editer],[data-b-suppr],[data-b-rapide],[data-b-copier],[data-b-run],[data-b-run-edit],[data-b-run-suppr],[data-b-fermer],[data-b-courses],[data-b-archives],[data-b-signales],[data-b-importer],[data-b-courses-produit],[data-b-produit-modifier],[data-b-archiver],[data-b-ajouter-signale],[data-b-tout-signale],[data-b-todo],[data-b-todo-suppr],[data-b-compte-modifier],[data-b-compte-code],[data-b-compte-deco],[data-b-immat-ajout],[data-b-immat-suppr],[data-b-cmd-four],[data-b-cmd-cat],[data-b-cmd-reset],[data-b-cmd-col],[data-b-cmd-copier],[data-b-cmd-export]");
     if (!t) return;
     const d = t.dataset;
     if ("bCmdFour" in d) { basculer(S.cmd.fournisseurs, d.bCmdFour); dessiner(); return; }
@@ -1388,6 +1400,7 @@ const Bureau = (() => {
     else if ("bTodoSuppr" in d) { if (confirm("Supprimer cette tâche ?")) Donnees.supprimer("todos/" + d.bTodoSuppr).catch(err => App.toast("Refusé : " + err.message, true)); }
     else if ("bCompteModifier" in d) modalCompte(d.bCompteModifier);
     else if ("bCompteCode" in d) nouveauCode(d.bCompteCode);
+    else if ("bCompteDeco" in d) deconnecterCompte(d.bCompteDeco);
   }
 
   function saisie(e) {

@@ -37,7 +37,8 @@ const API_CAPACITES = {
   fdr: ["loges", "dispatch-run", "creation-rider", "president", "admin"],
   // Timeline et carte : tout compte connecté sauf le média (il ne voit que les arrivées).
   timeline: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner"],
-  carte: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner"]
+  // Carte (positions des runners en direct) : dispatch, admin, loges (arrivées) et runners. Ni cuisine, ni président, ni création rider, ni média.
+  carte: ["admin", "dispatch-run", "loges", "runner"]
 };
 
 // Liste de rôles saisie (« runner, loges ») -> rôles connus, sans doublon, alias appliqué.

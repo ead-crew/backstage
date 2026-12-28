@@ -267,7 +267,48 @@ function expDonnees_() {
 }
 
 // Dossier « Exports » à côté du classeur (créé au premier export, puis retrouvé par son ID).
+// Les exports contiennent des données personnelles (contacts, allergies, plaques) : les fichiers du dossier sont mis à la
+// corbeille au-delà de EXP_CONSERVATION_JOURS (propriété du script EXP_CONSERVATION_JOURS pour changer). Le ménage se fait
+// au plus une fois par jour, à l'occasion d'un export ; « exportsPurgerAnciens » le lance à la main depuis l'éditeur.
+const EXP_CONSERVATION_JOURS = 30;
+const EXP_PROP_PURGE = "EXP_DERNIERE_PURGE";
+
+function expPurgerSiBesoin_(dossier) {
+  const props = PropertiesService.getScriptProperties();
+  if (Date.now() - (Number(props.getProperty(EXP_PROP_PURGE)) || 0) < 86400000) return;
+  props.setProperty(EXP_PROP_PURGE, String(Date.now()));
+  try {
+    expPurger_(dossier);
+  } catch (err) {
+    console.error("Purge des exports : " + err.message);
+  }
+}
+
+function expPurger_(dossier) {
+  const jours = Number(PropertiesService.getScriptProperties().getProperty("EXP_CONSERVATION_JOURS")) || EXP_CONSERVATION_JOURS;
+  const limite = Date.now() - jours * 86400000;
+  const fichiers = dossier.getFiles();
+  let supprimes = 0;
+  while (fichiers.hasNext()) {
+    const f = fichiers.next();
+    if (f.getDateCreated().getTime() < limite) { f.setTrashed(true); supprimes++; }
+  }
+  return supprimes;
+}
+
+function exportsPurgerAnciens() {
+  const n = expPurger_(expDossierBrut_());
+  console.log(n + " export(s) mis à la corbeille.");
+  return n;
+}
+
 function expDossier_() {
+  const dossier = expDossierBrut_();
+  expPurgerSiBesoin_(dossier);
+  return dossier;
+}
+
+function expDossierBrut_() {
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty(EXP_PROP_DOSSIER);
   if (id) {

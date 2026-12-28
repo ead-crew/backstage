@@ -41,6 +41,26 @@ function apiDesabonnerPush_(jeton) {
   return { ok: true };
 }
 
+// Réglage personnel « notifications discrètes » : liste des comptes (noms normalisés) dont les notifications
+// n'affichent aucun détail sur l'écran verrouillé.
+const API_PROP_DISCRETS = "API_NOTIFS_DISCRETES";
+
+function apiNotifsDiscretes_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(API_PROP_DISCRETS) || "[]"); } catch (err) { return []; }
+}
+
+function apiNotifsDiscret_(nom) {
+  return apiNotifsDiscretes_().indexOf(apiNormaliser_(nom)) !== -1;
+}
+
+function apiReglerNotifsDiscret_(user, actif) {
+  const cle = apiNormaliser_(user.nom);
+  const liste = apiNotifsDiscretes_().filter(n => n !== cle);
+  if (actif === true) liste.push(cle);
+  PropertiesService.getScriptProperties().setProperty(API_PROP_DISCRETS, JSON.stringify(liste));
+  return { ok: true, discret: actif === true };
+}
+
 // Retire un jeton des listes « API_PUSH_ » de tous les comptes, sauf la clé « sauf » (ou aucune si null).
 function apiRetirerJetonPush_(props, jeton, sauf) {
   const toutes = props.getProperties();
@@ -287,24 +307,31 @@ function apiEnvoyerPush_(noms, titre, corps, onglet) {
   noms.forEach(nom => JSON.parse(props.getProperty(apiClePush_(nom)) || "[]").forEach(j => cibles.push({ nom, jeton: j })));
   if (!cibles.length) return { ok: false, message: "Aucun appareil abonné aux notifications." };
 
-  const requetes = cibles.map(c => ({
-    url: "https://fcm.googleapis.com/v1/projects/" + compte.project_id + "/messages:send",
-    method: "post",
-    contentType: "application/json",
-    headers: { Authorization: "Bearer " + acces },
-    muteHttpExceptions: true,
-    payload: JSON.stringify({
-      message: {
-        token: c.jeton,
-        notification: { title: titre, body: corps },
-        webpush: {
-          headers: { Urgency: "high" },
-          notification: { icon: urlAppli ? urlAppli.replace(/\/?$/, "/") + "icons/icon-192.png" : undefined, tag: titre + corps },
-          data: { lien: lien, onglet: onglet || "" }
+  // Compte en mode « discret » : rien de lisible sur l'écran verrouillé (ni artiste, ni lieu, ni heure).
+  const discrets = apiNotifsDiscretes_();
+  const requetes = cibles.map(c => {
+    const discret = discrets.indexOf(apiNormaliser_(c.nom)) !== -1;
+    const titreAffiche = discret ? "EAD Backstage" : titre;
+    const corpsAffiche = discret ? "Nouvelle notification : ouvre l'appli pour la lire." : corps;
+    return {
+      url: "https://fcm.googleapis.com/v1/projects/" + compte.project_id + "/messages:send",
+      method: "post",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + acces },
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        message: {
+          token: c.jeton,
+          notification: { title: titreAffiche, body: corpsAffiche },
+          webpush: {
+            headers: { Urgency: "high" },
+            notification: { icon: urlAppli ? urlAppli.replace(/\/?$/, "/") + "icons/icon-192.png" : undefined, tag: titreAffiche + corpsAffiche },
+            data: { lien: lien, onglet: onglet || "" }
+          }
         }
-      }
-    })
-  }));
+      })
+    };
+  });
 
   const reponses = UrlFetchApp.fetchAll(requetes);
   let envoyes = 0;

@@ -31,9 +31,10 @@ const ONGLETS = [
   { cle: "exports", roles: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"], icone: "🖨️", nom: "Exports" },
   // Bon de commande : ouvert depuis la page Exports (pas d'onglet à lui), page de bureau.js.
   { cle: "commande", roles: ["creation-rider", "admin"], icone: "🧾", nom: "Bon de commande", masque: true },
-  // Timeline et carte : tous les rôles sauf le média, qui ne voit que les arrivées (capacités « timeline » et « carte », Api_Roles.gs).
+  // Timeline : tous les rôles sauf le média, qui ne voit que les arrivées. Carte (positions en direct) : dispatch, admin, loges, runners
+  // (capacités « timeline » et « carte », Api_Roles.gs).
   { cle: "timeline", roles: ROLES_HORS_MEDIA, icone: "🎶", nom: "Timeline" },
-  { cle: "carte", roles: ROLES_HORS_MEDIA, icone: "🗺️", nom: "Carte" },
+  { cle: "carte", roles: ["admin", "dispatch-run", "loges", "runner"], icone: "🗺️", nom: "Carte" },
   { cle: "moi", roles: null, icone: "👤", nom: "Moi" }
 ];
 const ETAPES = [["En Route", "🚗 En route"], ["Artiste OK", "🙋 Artiste OK"], ["Terminé", "✅ Terminé"]];
@@ -394,11 +395,15 @@ function idAppareil() {
   return id;
 }
 
+const GARDER_A_LA_DECONNEXION = ["ead_appareil", "ead_dernier_nom"];
+
 function seDeconnecter(expiree) {
   // Le jeton de notification part avec la déconnexion (le serveur désabonne l'appareil du compte) ; api() lit le jeton de session tout de suite.
   if (A.jeton && !expiree) api("deconnexion", { push: localStorage.getItem("ead_push") || "" }).catch(() => {});
+  // Tout ce que l'appli garde sur le téléphone (cache de la carte, lieux, arrivées, onglets…) part avec la session : un téléphone
+  // partagé ne montre rien du compte précédent. Seuls restent l'identifiant d'appareil et le dernier prénom saisi.
   // ead_push doit disparaître sinon le compte suivant sur ce téléphone n'est jamais réabonné.
-  ["ead_jeton", "ead_moi", "ead_donnees", "ead_onglet", "ead_push", "ead_push_erreur"].forEach(k => localStorage.removeItem(k));
+  Object.keys(localStorage).filter(k => k.indexOf("ead_") === 0 && !GARDER_A_LA_DECONNEXION.includes(k)).forEach(k => localStorage.removeItem(k));
   Object.assign(A, { jeton: null, moi: null, donnees: null, onglet: "", secours: null, panne: false });
   ETAT_BASE = "";
   arreterRunsFirestore();
@@ -951,7 +956,9 @@ function rendreMoi() {
     ${installer}
     ${blocSecours()}
     <div class="bloc moi"><b>🔔 Notifications</b><div class="info" id="mNotif">${esc(etatNotifs())}</div>
-      <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div></div>
+      <div class="ligne"><button class="bouton" id="mActiver">Activer</button><button class="bouton gris" id="mTester">Tester</button></div>
+      <label class="b-check"><input type="checkbox" id="mDiscret" ${A.moi.notifsDiscretes ? "checked" : ""}> Notifications discrètes : rien de lisible sur l'écran verrouillé</label>
+      <div class="info">Le texte devient « Nouvelle notification » ; le détail est dans l'appli.</div></div>
     ${blocNotifsDebut()}
     ${blocPartageAdmin()}
     ${ongletsVisibles().some(o => o.cle === "exports") ? `<div class="bloc moi"><b>🖨️ Documents à imprimer</b>
@@ -978,6 +985,19 @@ function rendreMoi() {
     Guide.ouvrir().catch(err => toast("Guide : " + err.message, true));
   };
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
+  $("#mDiscret").onchange = async e => {
+    const actif = e.target.checked;
+    try {
+      const res = await api("notifsDiscret", { actif });
+      if (!res.ok) throw new Error(res.message || "Refusé");
+      A.moi.notifsDiscretes = actif;
+      localStorage.setItem("ead_moi", JSON.stringify(A.moi));
+      toast(actif ? "Notifications discrètes activées" : "Notifications détaillées rétablies");
+    } catch (err) {
+      e.target.checked = !actif;
+      toast("Réglage impossible : " + err.message, true);
+    }
+  };
   // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
   $("#mBaseTester").onclick = async () => {
     $("#mBase").textContent = "Test en cours…";

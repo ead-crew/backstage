@@ -186,6 +186,14 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [x] [FRONT] **Service worker (n°16)** : retombée sur `index.html` uniquement pour les navigations (un script/image manquant ne reçoit plus du HTML) ; plus de rechargement automatique : bandeau « Nouvelle version disponible — Recharger ».
 - [x] [FRONT/TEST] **Dette (n°17)** : `urlSure()` filtre les schémas des `href` (https, tel, sms, mailto, whatsapp ; le reste devient `#`) ; test `npm run test:actions` qui vérifie que chaque action appelée par l'appli existe dans le routeur `Api_Serveur.gs`.
 
+## Audit du 28/12/2026 — améliorations organisateur et UX (code fait ; front seul, pas d'Apps Script)
+
+- [x] [FRONT] **Panneau « À traiter » (dispatch)** : runs sans runner (pick-up dans moins de 3 h ou passé), runner « pas parti » 10 min après le pick-up, conflits/alertes des 12 prochaines heures, vols/trains des 4 prochaines heures avec lien de vérification. Un tap ouvre le run, « Attribuer » ouvre le choix du runner. Non fait : « runner sans position depuis X min » (la position n'est pas dans les données du dispatch).
+- [x] [FRONT] **Retards de vol/train** : pas de source gratuite fiable, donc pas d'alerte automatique ; à la place, boutons « +15 min / +30 min / +1 h » dans l'édition d'un run (décale pick-up et drop-off, passe au jour suivant après minuit) ; Enregistrer prévient le runner (« Run modifié »).
+- [x] [FRONT] **Repli papier** : bouton « 🖨️ Planning » dans le dispatch : tout le festival ou le jour filtré, une page A4 paysage par jour, case à cocher, liste des runners avec téléphone. Construit depuis les données déjà chargées (marche hors ligne) ; à réimprimer si le planning change.
+- [x] [FRONT] **File d'envois visible** : pastille « 📤 N envois en attente » / « 📵 Hors ligne » en haut (écritures Firestore non confirmées). Limite : n'affiche que les envois de la session en cours.
+- [x] [FRONT] **Erreurs qui restent** : une erreur reste affichée jusqu'au ✕ (taille 44 px) et n'est plus écrasée par un message de succès ; « Réessayer » sur un envoi API raté et sur un statut non enregistré.
+
 ## 1. Fondations données & API (bloquant)
 - [x] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`. **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
 - [x] [BACK] Ajouter les colonnes calculées utiles : « ⚠️ Alertes » (runner manquant, conflit + trajet à vide, indispo, dépassement places, champ manquant) et « 💡 Runners dispo ». **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**

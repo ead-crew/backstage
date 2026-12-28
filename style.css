@@ -31,7 +31,11 @@ a { color: #2f6fed; }
 .bloc { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.08); margin-bottom: 12px; }
 #toast { position: fixed; z-index: 50; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: #1f2328; color: #fff; padding: 10px 16px; border-radius: 10px; display: none; width: max-content; max-width: 92vw; }
-#toast.ko { background: #a40e26; }
+#toast.ko { background: #a40e26; align-items: center; gap: 10px; font-weight: 600; }
+#toast button { background: rgba(255,255,255,.2); color: #fff; border: 0; border-radius: 8px; min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 15px; font-weight: 700; }
+/* Pastille « envois en attente » / « hors ligne » : en haut à droite, sous l'en-tête, jamais cliquable (ne gêne pas les boutons). */
+#file-envois { position: fixed; z-index: 40; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: none; background: #1f2328; color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; pointer-events: none; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+#file-envois.hors { background: #a35a00; }
 
 /* ---------- Connexion ---------- */
 .connexion { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #1f2328; }
@@ -509,3 +513,37 @@ body.gd-ouvert { overflow: hidden; }
 /* Bandeau « nouvelle version disponible » (service worker) : en bas, au-dessus de la barre d'onglets, sans masquer le contenu. */
 .maj-dispo { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 9999; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #1f2328; color: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 
+
+/* ---------- Dispatch : panneau « À traiter » ---------- */
+.d-attention { margin: 8px 0; display: grid; gap: 6px; }
+.at-titre { font-weight: 700; color: #a40e26; }
+.at-vide { font-size: 13px; color: #1a7f37; }
+.at-ligne { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; border-left: 5px solid #8b949e; padding: 8px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); cursor: pointer; }
+.at-ligne.n0 { border-left-color: #a40e26; background: #fff0f0; }
+.at-ligne.n1 { border-left-color: #d4760a; background: #fff8ec; }
+.at-ligne.n2 { border-left-color: #bf8700; }
+.at-ligne.n3 { border-left-color: #0969da; }
+.at-ico { font-size: 20px; }
+.at-txt { flex: 1; font-size: 14px; line-height: 1.3; }
+.at-txt small { color: #424a53; font-size: 12px; }
+.at-ligne .pill { text-decoration: none; color: #fff; white-space: nowrap; min-height: 40px; display: inline-flex; align-items: center; }
+.panneau .info .ligne { display: flex; gap: 6px; margin-top: 4px; }
+
+/* ---------- Impression du planning (repli papier) ---------- */
+#impression { display: none; }
+@media print {
+  body.impression-en-cours > *:not(#impression) { display: none !important; }
+  body.impression-en-cours { background: #fff; }
+  body.impression-en-cours #impression { display: block; color: #000; font: 11pt/1.3 Arial, sans-serif; }
+  #impression h1 { font-size: 16pt; margin: 0 0 2mm; }
+  #impression h2 { font-size: 13pt; margin: 0 0 2mm; text-transform: capitalize; }
+  #impression .imp-meta { font-size: 9pt; color: #444; margin: 0 0 4mm; }
+  #impression .imp-jour { page-break-before: always; }
+  #impression .imp-jour:first-of-type { page-break-before: auto; }
+  #impression table { width: 100%; border-collapse: collapse; }
+  #impression th, #impression td { border: 1px solid #000; padding: 2mm; vertical-align: top; text-align: left; }
+  #impression tr { page-break-inside: avoid; }
+  #impression tr.annule td { text-decoration: line-through; color: #555; }
+  #impression td.case { width: 8mm; text-align: center; font-size: 14pt; }
+  @page { size: A4 landscape; margin: 10mm; }
+}

@@ -52,8 +52,93 @@ window.Dispatch = (() => {
     if (vue !== conteneur || !el("d-liste")) monter(conteneur);
     el("d-presence").innerHTML = presence.map(u => `<span>${esc(u)}</span>`).join("");
     if (S.menu) { S.rendreApres = true; return; }
+    rendreAttention();
     rendreListe();
     verifierEdition();
+  }
+
+  // ---------- Panneau « À traiter » : ce qui demande une action du dispatch maintenant (tous jours confondus) ----------
+
+  const A_TRAITER_URGENT_MS = 3 * 3600000;   // run sans runner : urgent dans les 3 h qui viennent (ou déjà passé)
+  const A_TRAITER_RETARD_MS = 10 * 60000;    // « pas parti » : 10 min après l'heure de pick-up sans statut En Route
+  const A_TRAITER_MAX = 8;
+
+  function aTraiter() {
+    const maintenant = Date.now();
+    const items = [];
+    (D.runs || []).forEach(r => {
+      if (r.statut === "Run annulé" || r.statut === "Terminé") return;
+      const dm = r.debutMs;
+      if (dm === null || dm === undefined) return; // horaires incomplets : déjà signalés par les alertes de la carte
+      const base = { key: r.key, dm, qui: r.artistes.map(a => a.nom).join(" + "),
+        quand: (r.jour ? dateRun(r.jour) + " " : "") + (r.pu || "--:--"), trajet: court(r.lieuPu) + " → " + court(r.lieuDo) };
+      const ecart = dm - maintenant;
+      if (estVide(r.runner) && ecart < A_TRAITER_URGENT_MS && ecart > -6 * 3600000) {
+        items.push(Object.assign({ niveau: ecart < 0 ? 0 : 1, icone: "🚨", attribuer: true,
+          texte: ecart < 0 ? "Sans runner, pick-up déjà passé" : "Sans runner, pick-up " + (dans(dm) || "bientôt") }, base));
+      } else if (!estVide(r.runner) && (r.statut || "A faire") === "A faire" && -ecart > A_TRAITER_RETARD_MS && -ecart < 6 * 3600000) {
+        items.push(Object.assign({ niveau: 0, icone: "⏰", texte: r.runner + " pas parti : pick-up " + dans(dm) }, base));
+      }
+      const alertes = (r.alertes || []).filter(a => !a.startsWith("Runner à attribuer"));
+      if (alertes.length && ecart > -3600000 && ecart < 12 * 3600000) {
+        items.push(Object.assign({ niveau: 2, icone: "⚠️", texte: alertes[0] + (alertes.length > 1 ? " (+" + (alertes.length - 1) + ")" : "") }, base));
+      }
+      const transp = transportDe(r.commentaire);
+      if (transp && ecart > -3600000 && ecart < 4 * 3600000) {
+        items.push(Object.assign({ niveau: 3, icone: transp.vol ? "✈️" : "🚆", lien: transp,
+          texte: (transp.vol ? "Vol " : "Train ") + transp.num + " : vérifier le retard avant le départ" }, base));
+      }
+    });
+    return items.sort((a, b) => a.niveau - b.niveau || a.dm - b.dm);
+  }
+
+  function rendreAttention() {
+    const zone = el("d-attention");
+    if (!zone) return;
+    const items = aTraiter();
+    if (!items.length) { zone.innerHTML = `<div class="at-vide">✅ Rien à traiter pour l'instant.</div>`; return; }
+    const lignes = items.slice(0, A_TRAITER_MAX).map(i => `<div class="at-ligne n${i.niveau}" data-at="${esc(i.key)}">
+        <span class="at-ico">${i.icone}</span>
+        <span class="at-txt"><b>${esc(i.qui)}</b> · ${esc(i.quand)}<br><small>${esc(i.texte)} · ${esc(i.trajet)}</small></span>
+        ${i.attribuer ? `<button class="pill vide" data-runner="${esc(i.key)}">Attribuer ▾</button>` : ""}
+        ${i.lien ? `<a class="pill" href="${App.urlSure(i.lien.url)}" target="_blank" rel="noopener">Vérifier ↗</a>` : ""}
+      </div>`).join("");
+    zone.innerHTML = `<div class="at-titre">🚨 À traiter · ${items.length}</div>${lignes}` +
+      (items.length > A_TRAITER_MAX ? `<div class="at-vide">+ ${items.length - A_TRAITER_MAX} autre(s) moins urgent(s)</div>` : "");
+  }
+
+  // ---------- Impression du planning (repli papier) : tout le festival ou le jour choisi, construit depuis les données déjà chargées ----------
+
+  function imprimerPlanning() {
+    const runs = (D.runs || []).slice().sort((a, b) => (a.debutMs || 9e15) - (b.debutMs || 9e15) || String(a.pu).localeCompare(String(b.pu)));
+    const jours = (S.jour ? D.jours.filter(j => j.cle === S.jour) : D.jours);
+    const quand = new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
+    const sections = jours.map(j => {
+      const duJour = runs.filter(r => r.jour === j.cle);
+      if (!duJour.length) return "";
+      return `<section class="imp-jour"><h2>${esc(dateRun(j.cle))}</h2><table>
+        <thead><tr><th>Heure</th><th>Artiste(s)</th><th>De → Vers</th><th>Pers.</th><th>Runner</th><th>Statut</th><th>Notes</th><th>✔</th></tr></thead>
+        <tbody>${duJour.map(r => `<tr class="${r.statut === "Run annulé" ? "annule" : ""}">
+          <td><b>${esc(r.pu || "--:--")}</b>${r.do ? `<br><small>→ ${esc(r.do)}</small>` : ""}</td>
+          <td>${esc(r.artistes.map(a => a.nom).join(" + "))}</td>
+          <td>${esc(court(r.lieuPu) || "?")}<br>→ ${esc(court(r.lieuDo) || "?")}</td>
+          <td>${esc(r.pax || "")}</td>
+          <td>${esc(estVide(r.runner) ? "À ATTRIBUER" : r.runner)}</td>
+          <td>${esc(r.statut === "Run annulé" ? "ANNULÉ" : r.statut && r.statut !== "A faire" ? r.statut : "")}</td>
+          <td>${esc(r.commentaire || "")}</td><td class="case">☐</td></tr>`).join("")}</tbody></table></section>`;
+    }).join("");
+    const equipe = (D.runners || []).filter(x => x.type !== "A attribuer" && x.tel)
+      .map(x => `<tr><td>${esc(x.nom)}</td><td>${esc(x.tel)}</td><td>${esc([x.modele, x.plaque].filter(Boolean).join(" · "))}</td><td>${x.places ? esc(x.places) + " pl." : ""}</td></tr>`).join("");
+    let page = el("impression");
+    if (!page) { page = document.createElement("div"); page.id = "impression"; document.body.appendChild(page); }
+    page.innerHTML = `<h1>EAD Backstage · Planning des runs${S.jour ? " · " + esc(S.jour) : ""}</h1>
+      <p class="imp-meta">Imprimé le ${esc(quand)} : repli papier, à refaire si le planning change.</p>
+      ${sections || "<p>Aucun run.</p>"}
+      ${equipe ? `<section class="imp-jour"><h2>Runners</h2><table><thead><tr><th>Nom</th><th>Téléphone</th><th>Véhicule</th><th>Places</th></tr></thead><tbody>${equipe}</tbody></table></section>` : ""}`;
+    document.body.classList.add("impression-en-cours");
+    const fin = () => { document.body.classList.remove("impression-en-cours"); page.remove(); window.removeEventListener("afterprint", fin); };
+    window.addEventListener("afterprint", fin);
+    window.print();
   }
 
   function monter(conteneur) {
@@ -66,9 +151,12 @@ window.Dispatch = (() => {
         <label><input type="checkbox" id="d-todo" ${S.todo ? "checked" : ""}> À attribuer</label>
         <label><input type="checkbox" id="d-alerte" ${S.alerte ? "checked" : ""}> Alertes</label>
         <button class="bouton" id="d-nouveau">+ Run</button>
+        <button class="bouton gris" id="d-imprimer" title="Planning papier du jour choisi (ou de tout le festival)">🖨️ Planning</button>
         <div class="presence" id="d-presence"></div>
       </div>
+      <div id="d-attention" class="d-attention"></div>
       <div id="d-liste"></div>`;
+    el("d-imprimer").addEventListener("click", imprimerPlanning);
     el("d-recherche").addEventListener("input", e => { S.recherche = e.target.value; rendreListe(); });
     el("d-todo").addEventListener("change", e => { S.todo = e.target.checked; rendreListe(); });
     el("d-alerte").addEventListener("change", e => { S.alerte = e.target.checked; rendreListe(); });
@@ -247,7 +335,7 @@ window.Dispatch = (() => {
     if (!S.menu) return;
     S.menu.remove();
     S.menu = null;
-    if (S.rendreApres) { S.rendreApres = false; rendreListe(); verifierEdition(); }
+    if (S.rendreApres) { S.rendreApres = false; rendreAttention(); rendreListe(); verifierEdition(); }
   }
 
   function champsDe(r) {
@@ -263,6 +351,7 @@ window.Dispatch = (() => {
     attributionsEnCours.add(r.key);
     const champs = Object.assign(champsDe(r), { runner: nom });
     r.runner = nom || "TODO";
+    rendreAttention();
     rendreListe();
     App.ecrire("enregistrerRun", { key: r.key, etag: r.etag, artistes: r.artistes, champs }, nom ? nom + " attribué" : "Runner retiré")
       .finally(() => attributionsEnCours.delete(r.key));
@@ -312,6 +401,8 @@ window.Dispatch = (() => {
         <label>Numéro<input id="eTransNum" type="text" maxlength="8" placeholder="AF1234 ou 6201" value="${esc(transp ? transp.num : "")}"></label>
       </div>
       <div class="info" id="eTransLien">${transp ? `<a href="${App.urlSure(transp.url)}" target="_blank" rel="noopener">Vérifier les retards ↗</a>` : "Le numéro est ajouté au début du commentaire."}</div>
+      <div class="info">Retard annoncé : décale le pick-up (et le drop-off s'il est saisi), puis Enregistrer prévient le runner.
+        <span class="ligne"><button type="button" class="bouton gris" data-decaler="15">+15 min</button><button type="button" class="bouton gris" data-decaler="30">+30 min</button><button type="button" class="bouton gris" data-decaler="60">+1 h</button></span></div>
       <label>Commentaire<textarea id="eCom" rows="3">${esc(transp ? commentaireAvecTransport(r.commentaire, "", "") : r.commentaire)}</textarea></label>
       <div class="actions">
         <button class="bouton" id="eOk">Enregistrer</button>
@@ -324,9 +415,26 @@ window.Dispatch = (() => {
       </div>`}`;
     p.hidden = false;
     p.querySelectorAll("input,select,textarea").forEach(x => x.addEventListener("input", () => { S.edition.modifie = true; estimerDo(); }));
+    p.querySelectorAll("[data-decaler]").forEach(b => b.addEventListener("click", () => decalerHoraire(+b.dataset.decaler)));
     el("eOk").onclick = enregistrerEdition;
     el("eAnnuler").onclick = fermerEdition;
     if (!nouveau) el("eLierOk").onclick = lierArtiste;
+    estimerDo();
+  }
+
+  // Retard d'un vol ou d'un train : décale les horaires du formulaire ; rien n'est envoyé avant « Enregistrer ».
+  function decalerHoraire(delta) {
+    const pu = minutes(el("ePu").value);
+    if (pu === null) { App.toast("Renseigne d'abord l'heure de pick-up.", true); return; }
+    const doM = minutes(el("eDo").value);
+    el("ePu").value = hhmm(pu + delta);
+    if (doM !== null) el("eDo").value = hhmm(doM + delta);
+    if (pu + delta >= 1440) {
+      const suivant = el("eJour").value ? jourSuivant(el("eJour").value) : (S.edition && S.edition.r.jour ? jourSuivant(S.edition.r.jour) : "");
+      if (suivant) el("eJour").value = suivant;
+      else App.toast("Le pick-up passe minuit : vérifie le jour du pick-up.", true);
+    }
+    S.edition.modifie = true;
     estimerDo();
   }
 
@@ -420,6 +528,8 @@ window.Dispatch = (() => {
     }
     const ajout = e.target.closest("[data-ajout]");
     if (ajout) { nouveauRun(ajout.dataset.ajout, ajout.dataset.colonne); return; }
+    const at = e.target.closest("[data-at]");
+    if (at) { const r = D.runs.find(x => x.key === at.dataset.at); if (r) ouvrirEdition(r, false); return; }
     const c = e.target.closest(".carte");
     if (c) { const r = D.runs.find(x => x.key === c.dataset.key); if (r) ouvrirEdition(r, false); }
   }

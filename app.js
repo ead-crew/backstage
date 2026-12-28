@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.28-g";
+const VERSION = "2026.12.28-h";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -59,14 +59,62 @@ function whatsapp(tel) {
   n = n.replace(/\D/g, "");
   return n.length >= 9 ? "https://wa.me/" + n : "";
 }
-function toast(texte, ko) {
+// Message bref (3 s). Une erreur (ko) reste affichée jusqu'à ce qu'on la ferme (✕) : un statut ou un envoi raté ne doit pas
+// passer inaperçu pendant qu'on a les yeux sur la route. Si « reessai » (fonction) est fourni, un bouton « Réessayer » le rappelle.
+function toast(texte, ko, reessai) {
   const t = $("#toast");
-  t.textContent = texte;
+  // Un message de succès n'efface pas une erreur encore à l'écran.
+  if (!ko && t.className === "ko" && t.style.display !== "none") return;
   t.className = ko ? "ko" : "";
-  t.style.display = "block";
+  t.textContent = "";
+  const span = document.createElement("span");
+  span.textContent = texte;
+  t.appendChild(span);
+  toast.reessai = typeof reessai === "function" ? reessai : null;
+  if (ko) {
+    if (toast.reessai) {
+      const b = document.createElement("button");
+      b.dataset.toastReessayer = "1";
+      b.textContent = "Réessayer";
+      t.appendChild(b);
+    }
+    const x = document.createElement("button");
+    x.dataset.toastFermer = "1";
+    x.setAttribute("aria-label", "Fermer le message d'erreur");
+    x.textContent = "✕";
+    t.appendChild(x);
+  }
+  t.setAttribute("role", ko ? "alert" : "status");
+  t.style.display = ko ? "flex" : "block";
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => (t.style.display = "none"), ko ? 6000 : 3000);
+  if (!ko) toast.t = setTimeout(() => (t.style.display = "none"), 3000);
 }
+document.addEventListener("click", e => {
+  const c = e.target.closest && e.target.closest("#toast button");
+  if (!c) return;
+  const t = $("#toast");
+  const rejouer = c.dataset.toastReessayer ? toast.reessai : null;
+  t.style.display = "none";
+  if (rejouer) rejouer();
+});
+
+// File d'envois : pastille visible tant que des écritures Firestore n'ont pas été confirmées par le serveur, ou hors ligne.
+function majFileEnvois(e) {
+  let p = $("#file-envois");
+  if (!p) {
+    p = document.createElement("div");
+    p.id = "file-envois";
+    p.setAttribute("role", "status");
+    document.body.appendChild(p);
+  }
+  const n = e.enAttente || 0;
+  if (!n && e.enLigne) { p.style.display = "none"; return; }
+  p.className = e.enLigne ? "" : "hors";
+  p.textContent = (e.enLigne ? "📤 " : "📵 Hors ligne · ") + (n ? n + (n > 1 ? " envois en attente" : " envoi en attente") : "rien en attente");
+  p.style.display = "block";
+}
+// donnees.js signale chaque changement (écriture lancée/confirmée, réseau perdu/retrouvé).
+if (window.Donnees) Donnees.surEtat(majFileEnvois);
 function etat(texte, ko) {
   const e = $("#etat");
   if (e) { e.textContent = texte; e.className = "etat" + (ko ? " ko" : ""); }
@@ -248,7 +296,7 @@ async function ecrire(action, params, messageOk) {
     else if (messageOk) toast(messageOk);
     return res;
   } catch (err) {
-    toast("Pas envoyé : " + err.message, true);
+    toast("Pas envoyé : " + err.message, true, () => ecrire(action, params, messageOk));
     etat("⚠ Hors ligne", true);
     return { ok: false };
   } finally {
@@ -611,7 +659,7 @@ async function changerStatutFs(key, statut, opts) {
       }
       envoyerPosition();
     },
-    err => toast("Firestore : " + err.message, true)
+    err => toast("Statut NON enregistré (" + statut + ") : " + err.message, true, () => changerStatutFs(key, statut, opts))
   );
   if (!navigator.onLine) toast("Hors ligne : statut gardé sur le téléphone, envoi au retour du réseau");
   return true;

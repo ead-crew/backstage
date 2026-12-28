@@ -102,3 +102,16 @@ Ordinateur, classeur 2026 (copie de test).
 - [ ] Rôles cuisine et media : notifications activées sur leur téléphone, ils reçoivent l'alerte d'arrivée.
 - [ ] iPhone : notifications seulement si l'appli est installée sur l'écran d'accueil (iOS 16.4 ou plus).
 - [ ] Admin : « Partager dans le groupe » ouvre WhatsApp avec le message prérempli (prochains runs et lien de l'appli).
+
+## Guide de démarrage (guide.js, à faire sur iPhone Safari, iPhone Chrome, Android Chrome, Android Samsung Internet)
+- [ ] Après la 1re connexion, le guide s'ouvre seul ; l'accueil indique l'appareil et le navigateur, et l'état de chaque étape (✅ / À faire / 🔒).
+- [ ] « Tout est déjà fait » ferme le guide, qui ne se rouvre plus seul (même après reconnexion) ; il reste ouvrable depuis Moi → « Ouvrir le guide ».
+- [ ] Appli déjà installée + notifications et position autorisées : le guide ne s'ouvre pas du tout.
+- [ ] iPhone dans Safari : 4 sous-étapes illustrées (Partager, Sur l'écran d'accueil, Ajouter, ouvrir l'icône) ; notifications verrouillées (🔒) tant que l'appli n'est pas ouverte depuis l'icône.
+- [ ] iPhone dans Chrome : encart « Tu n'es pas dans Safari » + bouton « Copier le lien ».
+- [ ] Depuis l'icône iPhone (nouvelle session) : reconnexion, le guide revient, installation ✅, il reste notifications et position.
+- [ ] Android Chrome : bouton « Installer maintenant » quand le navigateur le propose ; sinon les 4 sous-étapes (menu ⋮, Installer l'application, Installer, icône). Samsung Internet : menu ☰ → Ajouter la page à → Écran d'accueil → Ajouter.
+- [ ] « Activer les notifications » / « Activer la localisation » déclenchent la fenêtre du téléphone ; l'étape passe à ✅ après Autoriser.
+- [ ] Après un refus : message d'aide avec le chemin des réglages du téléphone ; au retour dans l'appli l'état se revérifie (ou bouton « revérifier »).
+- [ ] Déconnexion pendant que le guide est ouvert : le guide se ferme.
+- [ ] Ordinateur : pas d'ouverture automatique ; ouvrable depuis Moi.

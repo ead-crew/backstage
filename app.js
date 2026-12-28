@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.28-c";
+const VERSION = "2026.12.28-d";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -973,7 +973,10 @@ function rendreMoi() {
     if (!activer && !confirm("Revenir à la normale ? Les fiches seront recopiées dans Firestore avant de rouvrir les modifications.")) return;
     basculerSecours(activer);
   };
-  $("#mGuide").onclick = () => Guide.ouvrir();
+  $("#mGuide").onclick = () => {
+    if (!window.Guide) { toast("Guide indisponible : recharge l'appli (⟳).", true); return; }
+    Guide.ouvrir().catch(err => toast("Guide : " + err.message, true));
+  };
   $("#mActiver").onclick = async () => { await activerNotifs(false); rendreMoi(); };
   // Pas de lecture automatique : l'écran Moi se redessine à chaque rafraîchissement, et une lecture Firestore toutes les 15 s consommerait le quota gratuit.
   $("#mBaseTester").onclick = async () => {

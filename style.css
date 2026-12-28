@@ -458,3 +458,50 @@ details.finis summary { cursor: pointer; color: #656d76; margin: 18px 4px 8px; f
 .c-carte + .titre-section { margin-top: 18px; }
 
 .gros-arrive { display: block; width: 100%; margin-top: 12px; padding: 18px; font-size: 20px; font-weight: 700; }
+
+/* ---------- Guide de démarrage (guide.js) ---------- */
+body.gd-ouvert { overflow: hidden; }
+.guide { position: fixed; z-index: 40; inset: 0; background: rgba(31,35,40,.72); display: grid; place-items: center; }
+.gd-boite { width: 100%; max-width: 520px; height: 100%; max-height: 100dvh; background: #f2f3f5; display: flex; flex-direction: column; }
+@media (min-width: 560px) { .gd-boite { height: min(780px, 94vh); border-radius: 16px; overflow: hidden; } }
+.gd-haut { display: flex; align-items: center; justify-content: space-between; padding: calc(12px + env(safe-area-inset-top)) 16px 10px; background: #1f2328; color: #fff; }
+.gd-x { border: 0; background: rgba(255,255,255,.15); color: #fff; border-radius: 8px; padding: 8px 12px; font-weight: 600; cursor: pointer; }
+.gd-puces { display: flex; gap: 6px; padding: 10px 16px 0; }
+.gd-puces i { flex: 1; height: 5px; border-radius: 3px; background: #d0d4da; }
+.gd-puces i.ok { background: #8fd19e; }
+.gd-puces i.cur { background: #2f6fed; }
+.gd-corps { flex: 1; overflow-y: auto; padding: 14px 16px 20px; -webkit-overflow-scrolling: touch; }
+.gd-corps h2 { margin: 6px 0 8px; font-size: 21px; }
+.gd-corps p { margin: 0 0 10px; }
+.gd-why { color: #3d444d; }
+.gd-sup { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #656d76; }
+.gd-chip { font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+.gd-chip.ok { background: #dcf5e3; color: #17692f; }
+.gd-chip.todo { background: #e3edff; color: #1f4fb5; }
+.gd-chip.ko { background: #fbe1e3; color: #a40e26; }
+.gd-chip.lock { background: #eceef1; color: #656d76; }
+.gd-plat { display: inline-block; background: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.gd-liste { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.gd-liste li { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.gd-ico { font-size: 22px; }
+.gd-tit { flex: 1; font-weight: 600; }
+.gd-lien { color: #656d76; font-size: 13px; }
+.gd-sous { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.gd-sous li { display: flex; gap: 10px; align-items: flex-start; }
+.gd-sous li > div { flex: 1; min-width: 0; }
+.gd-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #2f6fed; color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+.gd-svg { display: block; width: 100%; max-width: 300px; height: auto; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.18); margin: 4px 0 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.gd-corps > .gd-svg { margin-top: 8px; }
+.gd-hl { animation: gd-pouls 1.4s ease-in-out infinite; }
+@keyframes gd-pouls { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .gd-hl { animation: none; } }
+.gd-ok { background: #dcf5e3; color: #17692f; border-radius: 12px; padding: 14px; font-weight: 600; }
+.gd-ok p { font-weight: 400; margin: 6px 0 0; color: #1f2328; }
+.gd-aide { background: #fff1b8; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.gd-aide p { margin: 4px 0 0; }
+.gd-aide .bouton { margin-top: 8px; }
+.gd-action { margin: 4px 0 12px; }
+.gd-action .bouton { width: 100%; padding: 14px; font-size: 16px; }
+.gd-action p { margin: 8px 0 0; color: #656d76; font-size: 13px; text-align: center; }
+.gd-bas { display: flex; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #d0d4da; }
+.gd-bas .bouton { flex: 1; padding: 13px 10px; font-size: 15px; }

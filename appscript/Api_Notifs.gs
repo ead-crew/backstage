@@ -31,6 +31,7 @@ function apiAbonnerPush_(user, jeton) {
   const jetons = JSON.parse(props.getProperty(cle) || "[]").filter(j => j !== jeton);
   jetons.unshift(jeton);
   props.setProperty(cle, JSON.stringify(jetons.slice(0, API_JETONS_MAX)));
+  props.setProperty("API_PUSHIDX_" + apiHash_(jeton), cle);
   return { ok: true };
 }
 
@@ -62,7 +63,20 @@ function apiReglerNotifsDiscret_(user, actif) {
 }
 
 // Retire un jeton des listes « API_PUSH_ » de tous les comptes, sauf la clé « sauf » (ou aucune si null).
+// Un index « API_PUSHIDX_<empreinte du jeton> -> compte propriétaire » évite de relire toutes les propriétés du script (sessions,
+// liens, blocages…) à chaque abonnement ou déconnexion. Sans index (jeton enregistré avant son existence), on balaie tout une fois.
 function apiRetirerJetonPush_(props, jeton, sauf) {
+  const cleIndex = "API_PUSHIDX_" + apiHash_(jeton);
+  const proprietaire = props.getProperty(cleIndex);
+  if (proprietaire) {
+    if (proprietaire !== sauf) {
+      const jetons = JSON.parse(props.getProperty(proprietaire) || "[]");
+      const garder = jetons.filter(j => j !== jeton);
+      if (garder.length !== jetons.length) props.setProperty(proprietaire, JSON.stringify(garder));
+    }
+    if (!sauf) props.deleteProperty(cleIndex);
+    return;
+  }
   const toutes = props.getProperties();
   Object.keys(toutes).forEach(k => {
     if (k.indexOf("API_PUSH_") !== 0 || k === sauf) return;

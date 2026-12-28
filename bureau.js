@@ -1211,8 +1211,8 @@ const Bureau = (() => {
     const res = await appel("exportCommande", { format, entetes: ["Catégorie", "Produit"].concat(colonnesChoisies(), ["Quantité"]), groupes, resume: resumeFiltres() });
     bouton.disabled = false;
     S.cmd.sortie = res.ok
-      ? `<b>${esc(res.nom)}</b><div class="ligne">${res.pdf ? `<a class="bouton" href="${esc(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>` : ""}
-          <a class="bouton gris" href="${esc(res.doc || res.sheet)}" target="_blank" rel="noopener">${res.sheet ? "📊 Ouvrir le Google Sheet" : "✏️ Google Doc"}</a></div>`
+      ? `<b>${esc(res.nom)}</b><div class="ligne">${res.pdf ? `<a class="bouton" href="${App.urlSure(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>` : ""}
+          <a class="bouton gris" href="${App.urlSure(res.doc || res.sheet)}" target="_blank" rel="noopener">${res.sheet ? "📊 Ouvrir le Google Sheet" : "✏️ Google Doc"}</a></div>`
       : `<div class="b-info">⚠️ ${esc(res.message || "Échec")}</div>`;
     const z2 = $b("#b-cmd-sortie"); if (z2) z2.innerHTML = S.cmd.sortie;
   }

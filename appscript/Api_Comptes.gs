@@ -405,6 +405,10 @@ function apiRevoquerSessions_(nom, sauf) {
 }
 
 function apiPurgerSessions_(props) {
+  // Le ménage lit toutes les propriétés du script : au plus une fois toutes les 10 minutes (pas à chaque connexion).
+  const cache = CacheService.getScriptCache();
+  if (cache.get("api_purge_sessions")) return;
+  cache.put("api_purge_sessions", "1", 600);
   const maintenant = Date.now();
   const toutes = props.getProperties();
   Object.keys(toutes).forEach(k => {

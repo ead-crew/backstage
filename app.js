@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.28-f";
+const VERSION = "2026.12.28-g";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -43,6 +43,12 @@ const ETAPES = [["En Route", "🚗 En route"], ["Artiste OK", "🙋 Artiste OK"]
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// Valeur d'un href : seuls les schémas attendus passent (https, tel, sms, mailto, WhatsApp). Un « javascript: » ou « data: » venu
+// d'une donnée saisie (Sheet, rider, lien de service) devient « # » au lieu d'un lien exécutable. Déjà échappé pour l'HTML.
+function urlSure(url) {
+  const u = String(url == null ? "" : url).trim();
+  return /^(https:\/\/|tel:|sms:|mailto:|whatsapp:)/i.test(u) ? esc(u) : "#";
 }
 function court(lieu) { return String(lieu || "").replace(/^[^\p{L}\p{N}]+/u, "").trim(); }
 // Lien WhatsApp (format international sans « + ») : « 06 12 34 56 78 » est un numéro français, « 00 » vaut « + ».
@@ -93,7 +99,12 @@ function lienItineraire(lieu) {
 
 // ---------- Appels au serveur ----------
 
-async function api(action, params) {
+// Serveur occupé (verrou pris par une autre écriture, « occupe: true ») : rien n'a été écrit, on renvoie la même requête
+// jusqu'à 3 fois avec une attente croissante (et un peu aléatoire pour ne pas se retrouver à plusieurs au même instant).
+const REESSAIS_OCCUPE = 3;
+
+async function api(action, params, essai) {
+  essai = essai || 0;
   const rep = await fetch(CFG.API_URL, {
     method: "POST",
     body: JSON.stringify({ app: "ead-runs", action, token: A.jeton, params: params || {} })
@@ -103,6 +114,11 @@ async function api(action, params) {
   if (json.auth === false) {
     seDeconnecter(true);
     throw new Error(json.message);
+  }
+  if (json.occupe && essai < REESSAIS_OCCUPE) {
+    etat("⏳ Serveur occupé, nouvel essai… (" + (essai + 1) + "/" + REESSAIS_OCCUPE + ")", true);
+    await new Promise(r => setTimeout(r, 1500 * (essai + 1) + Math.random() * 1000));
+    return api(action, params, essai + 1);
   }
   if (json.secours && typeof json.secours === "object") majSecours(json.secours);
   return json;
@@ -563,8 +579,8 @@ function lignesArtistes(r, annule) {
     const tel = runsFirestoreActifs() && !annule ? CONTACTS_TEL[a.idArtiste] : "";
     const lien = tel ? "https://wa.me/" + telInternational(tel).replace(/^\+/, "") : "";
     const actions = lien ? `<span class="actions">` +
-      `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Message WhatsApp à ${esc(a.nom)}" title="Message WhatsApp">${ICONE_SMS}</a>` +
-      `<a class="ico" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Appel WhatsApp à ${esc(a.nom)}" title="Appel WhatsApp">${ICONE_TEL}</a>` +
+      `<a class="ico" href="${urlSure(lien)}" target="_blank" rel="noopener" aria-label="Message WhatsApp à ${esc(a.nom)}" title="Message WhatsApp">${ICONE_SMS}</a>` +
+      `<a class="ico" href="${urlSure(lien)}" target="_blank" rel="noopener" aria-label="Appel WhatsApp à ${esc(a.nom)}" title="Appel WhatsApp">${ICONE_TEL}</a>` +
       `</span>` : "";
     // Photo, nom et drapeau (artiste non français) : repérer la bonne personne au pick-up (terrain.js).
     return `<div class="rartiste"><span class="rinfo">${Terrain.avatarHtml(a)} <b>${esc(a.nom)}</b> <span data-t-flag="${esc(a.idArtiste || "")}">${Terrain.drapeauHtml(a.idArtiste || "")}</span></span>${actions}</div>`;
@@ -664,7 +680,7 @@ function transportDe(commentaire) {
     url: vol ? "https://www.flightaware.com/live/flight/" + encodeURIComponent(num) : "https://www.google.com/search?q=" + encodeURIComponent("train " + num + " SNCF retard") };
 }
 function lienTransport(t) {
-  return `<div class="rlieu">${t.vol ? "✈️ Vol" : "🚆 Train"} ${esc(t.num)}<a href="${esc(t.url)}" target="_blank" rel="noopener">Vérifier les retards</a></div>`;
+  return `<div class="rlieu">${t.vol ? "✈️ Vol" : "🚆 Train"} ${esc(t.num)}<a href="${urlSure(t.url)}" target="_blank" rel="noopener">Vérifier les retards</a></div>`;
 }
 
 // « J'arrive » : proposé en « Artiste OK » vers le festival, seulement à moins de 3 km. L'alerte part seule à 1 km (GPS) ;
@@ -700,8 +716,8 @@ function carteRunner(r, grande) {
   return `<div class="rcarte ${grande ? "grande" : ""} ${annule ? "annule" : ""}">
     <div class="rheure">${esc(r.jour ? r.jour.slice(0, 3) : "")} ${esc(r.pu || "--:--")}${r.do ? `<small>→ ${esc(r.do)}</small>` : ""}
       ${quand ? `<span class="rdans">${esc(quand)}</span>` : ""}</div>
-    <div class="rlieu">📍 ${esc(court(r.lieuPu) || "?")}${r.lieuPu ? `<a href="${esc(lienItineraire(r.lieuPu))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
-    <div class="rlieu">🏁 ${esc(court(r.lieuDo) || "?")}${r.lieuDo ? `<a href="${esc(lienItineraire(r.lieuDo))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
+    <div class="rlieu">📍 ${esc(court(r.lieuPu) || "?")}${r.lieuPu ? `<a href="${urlSure(lienItineraire(r.lieuPu))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
+    <div class="rlieu">🏁 ${esc(court(r.lieuDo) || "?")}${r.lieuDo ? `<a href="${urlSure(lienItineraire(r.lieuDo))}" target="_blank" rel="noopener">Itinéraire</a>` : ""}</div>
     ${lignesArtistes(r, annule)}
     ${r.pax ? `<div class="rinfo">👥 ${esc(r.pax)} pers.</div>` : ""}
     ${transportDe(r.commentaire) ? lienTransport(transportDe(r.commentaire)) : ""}
@@ -1154,8 +1170,8 @@ async function lancerExport(action, bouton) {
   const res = await api(action, params).catch(err => ({ ok: false, message: err.message }));
   bouton.disabled = false;
   sortie.innerHTML = res.ok
-    ? `<b>${esc(res.nom)}</b><div class="ligne"><a class="bouton" href="${esc(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>
-      <a class="bouton gris" href="${esc(res.doc)}" target="_blank" rel="noopener">✏️ Google Doc</a></div>`
+    ? `<b>${esc(res.nom)}</b><div class="ligne"><a class="bouton" href="${urlSure(res.pdf)}" target="_blank" rel="noopener">📄 PDF à imprimer</a>
+      <a class="bouton gris" href="${urlSure(res.doc)}" target="_blank" rel="noopener">✏️ Google Doc</a></div>`
     : "⚠️ " + esc(res.message || "Échec");
 }
 
@@ -1279,7 +1295,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.App = {
-  api, ecrire, toast, esc, court, jourFestival, parDebut, whatsapp, heureCourte, firestoreOuvert, secoursActif,
+  api, ecrire, toast, esc, urlSure, court, jourFestival, parDebut, whatsapp, heureCourte, firestoreOuvert, secoursActif,
   moi: () => A.moi,
   donnees: () => A.donnees,
   // Pour terrain.js (statuts automatiques, mode conduite automatique)
@@ -1298,13 +1314,17 @@ window.App = {
 };
 
 if ("serviceWorker" in navigator) {
-  // Nouvelle version publiée sur GitHub : le nouveau service worker prend la main, on recharge une fois pour l'utiliser.
+  // Nouvelle version publiée sur GitHub : le nouveau service worker prend la main. On ne recharge JAMAIS tout seul (un runner
+  // en pleine saisie perdrait son écran) : un bandeau propose « Recharger », à toi de choisir le bon moment.
   const avaitUnWorker = !!navigator.serviceWorker.controller;
-  let recharge = false;
+  let prevenu = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!avaitUnWorker || recharge) return;
-    recharge = true;
-    location.reload();
+    if (!avaitUnWorker || prevenu) return;
+    prevenu = true;
+    const bandeau = document.createElement("div");
+    bandeau.className = "maj-dispo";
+    bandeau.innerHTML = `<span>🆕 Nouvelle version disponible.</span><button class="bouton" data-recharger="1">Recharger</button>`;
+    document.body.appendChild(bandeau);
   });
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
   // Clic sur une notification alors que l'appli est déjà ouverte : le service worker demande d'ouvrir l'onglet concerné.

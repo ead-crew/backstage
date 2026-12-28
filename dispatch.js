@@ -197,7 +197,7 @@ window.Dispatch = (() => {
       <div class="l pax">${r.pax ? esc(r.pax) + "p" : "? p"}${esc(statut)}</div>
       <button class="pill ${vide ? "vide" : ""}" data-runner="${esc(r.key)}" style="${!vide && info ? "background:" + esc(info.couleur) : "background:#57606a"}">
         ${vide ? "À attribuer" : esc(r.runner)} ▾</button>
-      ${transp ? `<div class="l transport"><a href="${esc(transp.url)}" target="_blank" rel="noopener" title="Vérifier les retards">${transp.vol ? "✈️" : "🚆"} ${esc(transp.num)}</a></div>` : ""}
+      ${transp ? `<div class="l transport"><a href="${App.urlSure(transp.url)}" target="_blank" rel="noopener" title="Vérifier les retards">${transp.vol ? "✈️" : "🚆"} ${esc(transp.num)}</a></div>` : ""}
       ${autres.length ? `<div class="lien">🔗 avec ${esc(autres.join(", "))}</div>` : ""}
       ${alertes.length ? `<div class="msg">⚠ ${esc(alertes[0])}${alertes.length > 1 ? " (+" + (alertes.length - 1) + ")" : ""}</div>` : ""}
       ${r.suggestion && vide ? `<div class="lien" style="color:#1a7f37">💡 ${esc(r.suggestion)}</div>` : ""}
@@ -311,7 +311,7 @@ window.Dispatch = (() => {
         <label>Vol / train<select id="eTransType"><option value="">—</option><option value="vol" ${transp && transp.vol ? "selected" : ""}>✈️ Vol</option><option value="train" ${transp && !transp.vol ? "selected" : ""}>🚆 Train</option></select></label>
         <label>Numéro<input id="eTransNum" type="text" maxlength="8" placeholder="AF1234 ou 6201" value="${esc(transp ? transp.num : "")}"></label>
       </div>
-      <div class="info" id="eTransLien">${transp ? `<a href="${esc(transp.url)}" target="_blank" rel="noopener">Vérifier les retards ↗</a>` : "Le numéro est ajouté au début du commentaire."}</div>
+      <div class="info" id="eTransLien">${transp ? `<a href="${App.urlSure(transp.url)}" target="_blank" rel="noopener">Vérifier les retards ↗</a>` : "Le numéro est ajouté au début du commentaire."}</div>
       <label>Commentaire<textarea id="eCom" rows="3">${esc(transp ? commentaireAvecTransport(r.commentaire, "", "") : r.commentaire)}</textarea></label>
       <div class="actions">
         <button class="bouton" id="eOk">Enregistrer</button>

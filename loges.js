@@ -60,7 +60,7 @@ window.Loges = (function () {
       const lien = App.whatsapp(m);
       if (!lien || vus[lien]) return;
       vus[lien] = true;
-      liens.push(`<a class="l-appel wa" href="${esc(lien)}" target="_blank" rel="noopener">💬 ${esc(m.trim())}</a>`);
+      liens.push(`<a class="l-appel wa" href="${App.urlSure(lien)}" target="_blank" rel="noopener">💬 ${esc(m.trim())}</a>`);
     });
     (String(t || "").match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []).forEach(m => {
       if (vus[m]) return;

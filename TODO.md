@@ -178,6 +178,14 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [ ] [CONFIG] **Clés (n°12), à faire dans les consoles (impossible depuis le code)** : restreindre la clé API Firebase (Google Cloud > Identifiants) aux domaines GitHub Pages de l'appli et aux API Firebase/FCM/Identity Toolkit ; vérifier que `FIREBASE_SA_JSON` et la clé FCM ne sont que dans les Script Properties ; prévoir leur rotation après le festival et ne pas les copier avec le script.
 - Limite connue : `terrain.test.mjs` (2 tests de statuts automatiques) échoue indépendamment de ces changements (terrain.js non modifié) : à regarder.
 
+## Audit sécurité du 28/12/2026 — correctifs P2 (code fait ; à republier : Apps Script + front)
+
+- [x] [BACK] **Quotas (n°13)** : ménage des sessions au plus toutes les 10 min ; index « jeton push -> compte » (plus de lecture de toutes les propriétés à chaque abonnement/déconnexion) ; états de service de la carte mis en cache 20 s (vidé à chaque début/fin de service ou pause).
+- [x] [BACK/FRONT] **Verrou (n°14)** : si une écriture est refusée parce que le verrou est pris (`occupe: true`), l'appli renvoie la même requête jusqu'à 3 fois avec le message « Serveur occupé, nouvel essai… ».
+- [x] [FRONT] **SDK Firebase hébergés (n°15)** : `vendor/firebase/` (10.12.2) ; CSP `script-src 'self'` sans gstatic ; l'appli démarre hors ligne dès la première visite. Mise à jour d'un SDK : remplacer les 4 fichiers, bumper `CACHE` dans `sw.js`. SRI sans objet (fichiers du même domaine).
+- [x] [FRONT] **Service worker (n°16)** : retombée sur `index.html` uniquement pour les navigations (un script/image manquant ne reçoit plus du HTML) ; plus de rechargement automatique : bandeau « Nouvelle version disponible — Recharger ».
+- [x] [FRONT/TEST] **Dette (n°17)** : `urlSure()` filtre les schémas des `href` (https, tel, sms, mailto, whatsapp ; le reste devient `#`) ; test `npm run test:actions` qui vérifie que chaque action appelée par l'appli existe dans le routeur `Api_Serveur.gs`.
+
 ## 1. Fondations données & API (bloquant)
 - [x] [BACK] Créer le modèle `RUNS` maître (ID stable `RUN-0001`, date/heure pick-up réelle, drop-off auto, lieux/artiste/runner/statut en listes déroulantes strictes, pax, véhicule, notes, **ID de groupe** pour les runs partagés). Prototype : `prototype_2027/archive_table_RUNS/`. **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**
 - [x] [BACK] Ajouter les colonnes calculées utiles : « ⚠️ Alertes » (runner manquant, conflit + trajet à vide, indispo, dépassement places, champ manquant) et « 💡 Runners dispo ». **Abandonné : remplacé par Firestore (§0 bis, 27/12/2026).**

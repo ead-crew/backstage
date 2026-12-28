@@ -14,7 +14,16 @@ const GEO_PROP_ALERTES = "GEO_ALERTES_ARRIVEE"; // clé du run -> heure d'envoi 
 // ÉTAT DU RUNNER (service / pause)
 // ==========================================
 
+// Lu à chaque ouverture de la carte (toutes les 20 s par téléphone) : mis en cache 20 s au lieu de relire toutes les propriétés
+// du script ; le cache est vidé dès qu'un runner commence/finit son service ou passe en pause (geoService_, geoPause_).
+const GEO_CACHE_ETATS = "geo_etats";
+
 function geoEtats_() {
+  const cache = CacheService.getScriptCache();
+  const enCache = cache.get(GEO_CACHE_ETATS);
+  if (enCache) {
+    try { return JSON.parse(enCache); } catch (err) { /* cache abîmé : relu ci-dessous */ }
+  }
   const tout = PropertiesService.getScriptProperties().getProperties();
   const res = {};
   Object.keys(tout).forEach(k => {
@@ -24,6 +33,7 @@ function geoEtats_() {
       res[e.runner] = e;
     } catch (err) { /* propriété abîmée : ignorée */ }
   });
+  cache.put(GEO_CACHE_ETATS, JSON.stringify(res), 20);
   return res;
 }
 
@@ -40,6 +50,7 @@ function geoService_(runner, req) {
   etat.depuis = Date.now();
   PropertiesService.getScriptProperties().setProperty(GEO_PROP_ETAT + geoCle_(runner), JSON.stringify(etat));
   if (!etat.service) CacheService.getScriptCache().remove(GEO_CACHE_POS + geoCle_(runner));
+  CacheService.getScriptCache().remove(GEO_CACHE_ETATS);
   dispIncrementerVersion_();
   return { ok: true, etat };
 }
@@ -51,6 +62,7 @@ function geoPause_(runner, req) {
   etat.pause = !!req.pause;
   etat.depuis = Date.now();
   PropertiesService.getScriptProperties().setProperty(GEO_PROP_ETAT + geoCle_(runner), JSON.stringify(etat));
+  CacheService.getScriptCache().remove(GEO_CACHE_ETATS);
   dispIncrementerVersion_();
   return { ok: true, etat };
 }

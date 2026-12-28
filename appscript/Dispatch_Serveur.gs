@@ -457,7 +457,8 @@ function dispChargerReferentiels_(ss) {
 
 function dispAvecVerrou_(fn) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) return { ok: false, message: "Quelqu'un d'autre enregistre en ce moment. Réessaie dans quelques secondes." };
+  // « occupe » : rien n'a été écrit, l'appli peut renvoyer la même requête sans risque (app.js, api()).
+  if (!lock.tryLock(15000)) return { ok: false, occupe: true, message: "Quelqu'un d'autre enregistre en ce moment. Réessaie dans quelques secondes." };
   try {
     return fn();
   } catch (err) {

@@ -1,19 +1,20 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v42";
+const CACHE = "ead-backstage-v43";
 // Fonds de carte déjà vus : cache à part (il survit aux mises à jour de l'appli), borné pour ne pas remplir le téléphone.
 const CACHE_TUILES = "ead-tuiles";
 const TUILES_MAX = 600;
 const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "donnees.js", "dispatch.js", "loges.js", "carte.js", "bureau.js", "terrain.js", "guide.js", "manifest.webmanifest",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "vendor/leaflet/images/layers.png", "vendor/leaflet/images/layers-2x.png",
   "vendor/leaflet/images/marker-icon.png", "vendor/leaflet/images/marker-icon-2x.png", "vendor/leaflet/images/marker-shadow.png",
+  // SDK Firebase hébergés (plus de dépendance à gstatic : l'appli démarre hors ligne dès la première visite)
+  "vendor/firebase/firebase-app-compat.js", "vendor/firebase/firebase-messaging-compat.js", "vendor/firebase/firebase-auth-compat.js", "vendor/firebase/firebase-firestore-compat.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 const FB = self.APP_CONFIG && self.APP_CONFIG.FIREBASE;
 if (FB && FB.apiKey) {
-  importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js",
-    "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
+  importScripts("vendor/firebase/firebase-app-compat.js", "vendor/firebase/firebase-messaging-compat.js");
   firebase.initializeApp(FB);
   // Les messages avec un bloc « notification » sont affichés automatiquement par Firebase.
   firebase.messaging();
@@ -59,7 +60,13 @@ self.addEventListener("fetch", e => {
       caches.open(CACHE).then(c => c.put(e.request, copie));
       return rep;
     })
-    .catch(() => caches.match(e.request).then(r => r || caches.match("index.html"))));
+    .catch(() => caches.match(e.request).then(r => {
+      if (r) return r;
+      // Seule une navigation retombe sur le shell : un script, une feuille de style ou une image manquants ne doivent pas
+      // recevoir du HTML (erreur de syntaxe silencieuse), mais une vraie erreur réseau.
+      if (e.request.mode === "navigate") return caches.match("index.html");
+      return Response.error();
+    })));
 });
 
 self.addEventListener("notificationclick", e => {

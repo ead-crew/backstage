@@ -128,7 +128,7 @@ window.Carte = (function () {
       const e = etatRunner(r);
       const html = `<span class="c-pastille ${vieux ? "vieux" : ""} ${e.classe}" style="background:${esc(r.couleur)}">${esc(initiales(r.nom))}</span>`;
       const popup = `<b>${esc(r.nom)}</b><br>${esc(e.texte)}<br><small>Position ${esc(depuis(r.pos.t, donnees.maintenant))}` +
-        (r.pos.precision ? ` · ±${r.pos.precision} m` : "") + `</small>` + (App.whatsapp(r.tel) ? `<br><a href="${esc(App.whatsapp(r.tel))}" target="_blank" rel="noopener">💬 WhatsApp</a>` : "");
+        (r.pos.precision ? ` · ±${r.pos.precision} m` : "") + `</small>` + (App.whatsapp(r.tel) ? `<br><a href="${App.urlSure(App.whatsapp(r.tel))}" target="_blank" rel="noopener">💬 WhatsApp</a>` : "");
       const icone = L.divIcon({ className: "c-runner", html, iconSize: [34, 34], iconAnchor: [17, 17] });
       if (marqueurs[r.nom]) {
         marqueurs[r.nom].setLatLng([r.pos.lat, r.pos.lng]).setIcon(icone).setPopupContent(popup);
@@ -160,7 +160,7 @@ window.Carte = (function () {
         <span class="c-pastille petite" style="background:${esc(r.couleur)}">${esc(initiales(r.nom))}</span>
         <span class="c-texte"><b>${esc(r.nom)}</b><small>${esc(e.texte)}</small>
           ${quand ? `<small class="${vieux ? "vieux" : ""}">📍 ${esc(quand)}</small>` : ""}</span>
-        ${App.whatsapp(r.tel) ? `<a class="l-appel wa" href="${esc(App.whatsapp(r.tel))}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ""}
+        ${App.whatsapp(r.tel) ? `<a class="l-appel wa" href="${App.urlSure(App.whatsapp(r.tel))}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ""}
       </div>`;
     }).join("") || `<div class="vide">Aucun runner dans _Runners.</div>`;
   }

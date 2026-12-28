@@ -32,7 +32,7 @@ function apiJson_(obj) {
 function apiRouter_(req) {
   const p = req.params || {};
   try {
-    if (req.action === "connexion") return apiConnexion_(p.nom, p.code);
+    if (req.action === "connexion") return apiConnexion_(p.nom, p.code, p.appareil);
 
     const user = apiUtilisateurDuJeton_(req.token);
     if (!user) return { ok: false, auth: false, message: "Session expirée, reconnecte-toi." };
@@ -64,7 +64,10 @@ function apiRouter_(req) {
         apiDeconnexion_(req.token);
         return { ok: true };
       case "poll":
-        return Object.assign({ ok: true, secours: secoursEtat_() }, dispPoll_());
+        // Le média ne voit pas qui est connecté (liste de présence du dispatch).
+        const sondage = dispPoll_();
+        if (!peut("timeline")) sondage.presence = [];
+        return Object.assign({ ok: true, secours: secoursEtat_() }, sondage);
       case "donnees":
         return { ok: true, donnees: apiDonneesPour_(user) };
       case "statut":
@@ -117,11 +120,11 @@ function apiRouter_(req) {
       case "exportRepas":
         return peut("exports") ? expRepas_() : refus;
       case "texteRuns":
-        return peut("exports") ? expTexteRuns_(p) : refus;
+        return peut("fdr") ? expTexteRuns_(p) : refus;
       case "recapFdr":
-        return peut("exports") ? expRecapFdr_(p) : refus;
+        return peut("fdr") ? expRecapFdr_(p) : refus;
       case "exportFdr":
-        return peut("exports") ? expFdr_(p) : refus;
+        return peut("fdr") ? expFdr_(p) : refus;
       case "exportRiders":
         return peut("exports") ? expRiders_(p) : refus;
       case "exportCommande":
@@ -140,12 +143,12 @@ function apiRouter_(req) {
       case "notifsReglage":
         return est("admin") ? apiNotifsReglage_(p) : refus;
       case "carte":
-        return geoCarte_();
+        return peut("carte") ? geoCarte_() : refus;
       // Écrans terrain (Api_Terrain.gs)
       case "artisteRunner":
         return est("runner") && user.runner ? terArtisteRunner_(user, p) : refus;
       case "timeline":
-        return terTimeline_();
+        return peut("timeline") ? terTimeline_() : refus;
       case "arrivees":
         return peut("arrivees") ? terArrivees_() : refus;
       case "synchroRun":
@@ -195,6 +198,16 @@ function apiDonneesPour_(user) {
   const profil = apiProfil_(user);
   if (apiPeut_(user, "vueDispatch")) return Object.assign(d, { utilisateur: profil });
 
+  // Média seul : rien que son écran « Arrivées » (action « arrivees »). On ne lui envoie ni artistes, ni runs,
+  // ni runners (téléphones), ni lieux.
+  if (!apiPeut_(user, "timeline") && !apiPeut_(user, "contacts")) {
+    return {
+      version: d.version, utilisateur: profil, artistes: [], loges: null, runs: [], runners: [], lieux: [], adresses: {},
+      lieuFestival: d.lieuFestival, jours: d.jours, statuts: d.statuts, sens: d.sens, trajets: {}, trajetDefaut: d.trajetDefaut,
+      pollSecondes: d.pollSecondes, geoEnvoiSecondes: d.geoEnvoiSecondes, geoConduiteSecondes: d.geoConduiteSecondes
+    };
+  }
+
   const garder = {};
   d.runs.forEach(r => {
     const aMoi = user.roles.indexOf("runner") !== -1 && user.runner && r.runner === user.runner;
@@ -205,12 +218,19 @@ function apiDonneesPour_(user) {
   const fiches = {};
   runs.forEach(r => r.artistes.forEach(a => (fiches[a.sheet] = true)));
   const loges = apiPeut_(user, "vueLoges");
+  // Même cloisonnement que la collection Firestore « contacts » : sans ce droit (cuisine seule), ni téléphone ni infos de contact.
+  const sansContact = !apiPeut_(user, "contacts");
+  const retirerContact = a => sansContact ? Object.assign({}, a, { tel: "", infosContact: "", contact: "" }) : a;
+  let blocLoges = loges ? d.loges : null;
+  if (blocLoges && sansContact && Array.isArray(blocLoges.crew)) {
+    blocLoges = Object.assign({}, blocLoges, { crew: blocLoges.crew.map(c => Object.assign({}, c, { tel: "" })) });
+  }
 
   return {
     version: d.version,
     utilisateur: profil,
-    artistes: loges ? d.artistes : d.artistes.filter(a => fiches[a.sheet]).map(a => Object.assign({}, a, { rider: [], invitations: [] })),
-    loges: loges ? d.loges : null,
+    artistes: (loges ? d.artistes : d.artistes.filter(a => fiches[a.sheet]).map(a => Object.assign({}, a, { rider: [], invitations: [] }))).map(retirerContact),
+    loges: blocLoges,
     runs,
     runners: d.runners,
     lieux: d.lieux,

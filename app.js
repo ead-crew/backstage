@@ -1,6 +1,6 @@
 /* EAD Backstage : connexion, onglets par rôle, synchro avec Apps Script, écrans runner / loges / moi, notifications. */
 const CFG = self.APP_CONFIG;
-const VERSION = "2026.12.28-a";
+const VERSION = "2026.12.28-b";
 // Runs dont un changement de statut est en cours d'envoi : un second clic pendant l'envoi est ignoré.
 const STATUTS_EN_ENVOI = new Set();
 const A = {
@@ -15,6 +15,9 @@ const A = {
 const $ = s => document.querySelector(s);
 
 const BUREAU_PREPA = ["president", "creation-rider", "admin"];
+const ROLES_HORS_MEDIA = ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner"];
+// Rôles qui voient les contacts des artistes (FDR comprise) : même liste que la capacité « fdr » d'Api_Roles.gs.
+const ROLES_AVEC_CONTACTS_FDR = ["loges", "dispatch-run", "creation-rider", "president", "admin"];
 const ONGLETS = [
   { cle: "accueil", roles: [...BUREAU_PREPA, "dispatch-run"], icone: "🏠", nom: "Accueil" },
   { cle: "artistes", roles: BUREAU_PREPA, icone: "🎤", nom: "Artistes" },
@@ -28,8 +31,9 @@ const ONGLETS = [
   { cle: "exports", roles: ["loges", "dispatch-run", "creation-rider", "president", "cuisine", "admin"], icone: "🖨️", nom: "Exports" },
   // Bon de commande : ouvert depuis la page Exports (pas d'onglet à lui), page de bureau.js.
   { cle: "commande", roles: ["creation-rider", "admin"], icone: "🧾", nom: "Bon de commande", masque: true },
-  { cle: "timeline", roles: null, icone: "🎶", nom: "Timeline" },
-  { cle: "carte", roles: null, icone: "🗺️", nom: "Carte" },
+  // Timeline et carte : tous les rôles sauf le média, qui ne voit que les arrivées (capacités « timeline » et « carte », Api_Roles.gs).
+  { cle: "timeline", roles: ROLES_HORS_MEDIA, icone: "🎶", nom: "Timeline" },
+  { cle: "carte", roles: ROLES_HORS_MEDIA, icone: "🗺️", nom: "Carte" },
   { cle: "moi", roles: null, icone: "👤", nom: "Moi" }
 ];
 const ETAPES = [["En Route", "🚗 En route"], ["Artiste OK", "🙋 Artiste OK"], ["Terminé", "✅ Terminé"]];
@@ -297,6 +301,8 @@ async function etatBaseFirestore() {
   try {
     const db = await firestoreOuvert();
     if (!db) return "⚠️ Pas encore reliée : le serveur n'a pas délivré de jeton Firebase (vérifie la propriété FIREBASE_SA_JSON).";
+    // Le média n'a aucune lecture Firestore (firestore.rules) : on ne teste pas la lecture pour lui.
+    if (!A.moi.roles.some(r => ROLES_HORS_MEDIA.includes(r))) return "✅ Base connectée · accès limité aux arrivées.";
     const snap = await db.collection("lieux").limit(1).get();
     if (!snap.metadata.fromCache) Donnees.compter(snap.size);
     const cache = Donnees.etat().persistance === "active" ? "actif" : Donnees.etat().persistance;
@@ -360,7 +366,7 @@ function afficherConnexion(message) {
     const bouton = e.target.querySelector("button");
     bouton.disabled = true;
     try {
-      const res = await api("connexion", { nom: $("#cNom").value, code: $("#cCode").value });
+      const res = await api("connexion", { nom: $("#cNom").value, code: $("#cCode").value, appareil: idAppareil() });
       if (!res.ok) throw new Error(res.message);
       A.jeton = res.token;
       A.moi = res.utilisateur;
@@ -373,6 +379,19 @@ function afficherConnexion(message) {
       bouton.disabled = false;
     }
   });
+}
+
+// Identifiant aléatoire de cet appareil, gardé même après déconnexion. Le serveur s'en sert pour que des essais de code ratés
+// venus d'ailleurs ne bloquent pas les appareils déjà connus du compte (Api_Comptes.gs). Il n'ouvre aucun accès à lui seul.
+function idAppareil() {
+  let id = localStorage.getItem("ead_appareil");
+  if (!id || !/^[\w-]{20,64}$/.test(id)) {
+    const octets = new Uint8Array(24);
+    crypto.getRandomValues(octets);
+    id = Array.from(octets, o => o.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem("ead_appareil", id); } catch (e) { /* stockage plein : identifiant valable pour cette connexion seulement */ }
+  }
+  return id;
 }
 
 function seDeconnecter(expiree) {
@@ -1065,7 +1084,7 @@ function rendreExports() {
       <div class="info">Un artiste précis, ou tous les artistes d'un jour (un seul document, une page par artiste). L'artiste prime sur le jour.</div>
       <div class="deux"><label>Artiste<select id="x-sheet"><option value="">— tous —</option>${artistes.map(a => `<option value="${esc(a.sheet)}" ${a.sheet === sheet ? "selected" : ""}>${esc(a.nom)}</option>`).join("")}</select></label>
       <label>Jour<select id="x-jour"><option value="">tous</option>${(d.jours || []).map(j => `<option value="${esc(j.cle)}" ${j.cle === jour ? "selected" : ""}>${esc(j.cle)}</option>`).join("")}</select></label></div></div>
-    ${carte("📋 Feuilles de route (FDR)", "Document bilingue FR/EN : horaires, runs, hôtel, repas, invités, contacts.", `<button class="bouton" data-export="exportFdr" data-portee="1">Générer les FDR</button>`)}
+    ${A.moi.roles.some(r => ROLES_AVEC_CONTACTS_FDR.includes(r)) ? carte("📋 Feuilles de route (FDR)", "Document bilingue FR/EN : horaires, runs, hôtel, repas, invités, contacts.", `<button class="bouton" data-export="exportFdr" data-portee="1">Générer les FDR</button>`) : ""}
     ${carte("📦 Riders papier", "Produits par catégorie, matériel compris, avec case à cocher.", `<button class="bouton" data-export="exportRiders" data-portee="1">Générer les riders</button>`)}
     ${carte("🍽️ Repas par jour", "Une page par jour, régimes et allergies en rouge.", `<button class="bouton" data-export="exportRepas">Repas</button>`)}
     ${ongletsVisibles().some(o => o.cle === "commande") ? carte("🧾 Bon de commande", "Produits des riders à commander, par fournisseur : filtres, copie, Google Doc / PDF ou Google Sheet.", `<button class="bouton" data-onglet="commande">Ouvrir le bon de commande</button>`) : ""}

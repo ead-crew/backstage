@@ -425,6 +425,7 @@ function burCompteNouveauCode_(p) {
     const n = ((octets[0] & 255) * 16777216 + (octets[1] & 255) * 65536 + (octets[2] & 255) * 256 + (octets[3] & 255)) % 1000000;
     const code = String(n).padStart(6, "0");
     dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.CODE).setValue(apiHash_(code));
+    apiOublierAppareils_(compte.nom); // nouveau code : les appareils connus de l'ancien ne le restent pas
     API_COMPTES_CACHE = null;
     const tel = String(dispSs_().getSheetByName(API_CFG.SHEET_COMPTES).getRange(compte.ligne, API_COL.TEL).getValue() || "").trim();
     return { ok: true, nom: compte.nom, code: code, tel: tel };

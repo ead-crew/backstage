@@ -25,7 +25,15 @@ const API_CAPACITES = {
   vueDispatch: ["dispatch-run", "admin"],
   vueLoges: ["loges", "cuisine", "president", "creation-rider", "admin"],
   // Artistes arrivés, sans contact ni téléphone (Api_Terrain.gs)
-  arrivees: ["media", "admin"]
+  arrivees: ["media", "admin"],
+  // Téléphones et infos de contact des artistes : même liste que la collection Firestore « contacts » (firestore.rules).
+  // La cuisine et le média ne les voient pas, ni dans « donnees » ni dans les exports.
+  contacts: ["president", "creation-rider", "admin", "dispatch-run", "loges", "runner"],
+  // FDR et texte des runs : contiennent les contacts (artiste, runners, responsable). Les exports repas et riders restent ouverts à la cuisine.
+  fdr: ["loges", "dispatch-run", "creation-rider", "president", "admin"],
+  // Timeline et carte : tout compte connecté sauf le média (il ne voit que les arrivées).
+  timeline: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner"],
+  carte: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner"]
 };
 
 // Liste de rôles saisie (« runner, loges ») -> rôles connus, sans doublon, alias appliqué.

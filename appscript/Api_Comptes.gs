@@ -46,12 +46,40 @@ function apiProfil_(user) {
   return { nom: user.nom, roles: user.roles, runner: user.runner };
 }
 
-function apiConnexion_(nom, code) {
+// Limite des essais de code, sans qu'un inconnu puisse enfermer dehors les vrais utilisateurs :
+// - appareil déjà connu du compte (il s'est déjà connecté avec le bon code) : son propre compteur d'essais, seul ;
+// - appareil inconnu : un compteur partagé par compte (même plafond qu'avant, donc le pas de force brute reste borné) ;
+//   les échecs d'un inconnu ne touchent jamais le compteur d'un appareil connu.
+// L'identifiant d'appareil est aléatoire, gardé par l'appli ; le serveur ne garde que son empreinte (5 appareils par compte).
+const API_APPAREILS_MAX = 5;
+
+function apiAppareilEmpreinte_(cleNom, appareil) {
+  const id = String(appareil || "");
+  return /^[\w-]{20,64}$/.test(id) ? apiHash_("appareil:" + cleNom + ":" + id) : "";
+}
+
+function apiAppareilsDuCompte_(props, cleNom) {
+  try { return JSON.parse(props.getProperty("API_APPAREILS_" + cleNom) || "[]"); } catch (err) { return []; }
+}
+
+// Un nouveau code (compte nouveau ou code régénéré) retire la confiance accordée aux anciens appareils.
+function apiOublierAppareils_(nom) {
+  PropertiesService.getScriptProperties().deleteProperty("API_APPAREILS_" + apiNormaliser_(nom));
+}
+
+function apiConnexion_(nom, code, appareil) {
   const cache = CacheService.getScriptCache();
-  const cleEssais = "api_essais_" + apiNormaliser_(nom);
+  const props = PropertiesService.getScriptProperties();
+  const cleNom = apiNormaliser_(nom).slice(0, 80);
+  const empreinte = apiAppareilEmpreinte_(cleNom, appareil);
+  const connu = !!empreinte && apiAppareilsDuCompte_(props, cleNom).indexOf(empreinte) !== -1;
+  // Compteur de l'appareil connu, ou compteur partagé des appareils inconnus du compte.
+  const cleEssais = connu ? "api_essais_app_" + empreinte : "api_essais_" + cleNom;
   const essais = Number(cache.get(cleEssais) || 0);
   if (essais >= API_CFG.ESSAIS_MAX) {
-    return { ok: false, message: "Trop d'essais. Attends " + API_CFG.BLOCAGE_MINUTES + " minutes." };
+    return { ok: false, message: connu
+      ? "Trop d'essais. Attends " + API_CFG.BLOCAGE_MINUTES + " minutes."
+      : "Trop d'essais sur ce compte depuis des appareils inconnus. Attends " + API_CFG.BLOCAGE_MINUTES + " minutes, ou demande au dispatch." };
   }
 
   const compte = apiCompteParNom_(nom);
@@ -62,7 +90,11 @@ function apiConnexion_(nom, code) {
   if (!compte.roles.length) return { ok: false, message: "Aucun rôle sur ton compte : demande au dispatch." };
 
   cache.remove(cleEssais);
-  const props = PropertiesService.getScriptProperties();
+  // Le bon code a été donné depuis cet appareil : il devient connu (les plus anciens sont oubliés au-delà de 5).
+  if (empreinte) {
+    const liste = [empreinte].concat(apiAppareilsDuCompte_(props, cleNom).filter(e => e !== empreinte)).slice(0, API_APPAREILS_MAX);
+    props.setProperty("API_APPAREILS_" + apiNormaliser_(compte.nom).slice(0, 80), JSON.stringify(liste));
+  }
   apiPurgerSessions_(props);
   const jeton = Utilities.getUuid() + Utilities.getUuid();
   const fin = Date.now() + API_CFG.DUREE_SESSION_JOURS * 86400000;
@@ -131,6 +163,7 @@ function apiGenererCodes() {
     if (c.hash) return;
     const code = String(parseInt(Utilities.getUuid().replace(/\D/g, "").slice(0, 9), 10) % 1000000).padStart(6, "0");
     sheet.getRange(c.ligne, API_COL.CODE).setValue(apiHash_(code));
+    apiOublierAppareils_(c.nom);
     nouveaux.push([c.nom, code]);
   });
   if (!nouveaux.length) {

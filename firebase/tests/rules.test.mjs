@@ -13,10 +13,11 @@ const ici = dirname(fileURLToPath(import.meta.url));
 const REGLES = readFileSync(join(ici, "..", "firestore.rules"), "utf8");
 
 const ROLES = ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "runner", "media"];
+const HORS_MEDIA = ROLES.filter(r => r !== "media");
 
 // Qui lit quoi (les autres rôles sont refusés).
 const LECTURE = {
-  artistes: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine", "media"],
+  artistes: ["president", "creation-rider", "admin", "dispatch-run", "loges", "cuisine"],
   contacts: ["president", "creation-rider", "admin", "dispatch-run", "loges", "runner"],
   riders: ["loges", "creation-rider", "president", "admin", "cuisine"],
   runs: ["dispatch-run", "creation-rider", "president", "admin", "loges", "cuisine"],
@@ -24,8 +25,8 @@ const LECTURE = {
   runners: ["dispatch-run", "admin", "creation-rider", "runner"],
   todos: ["creation-rider", "admin"],
   photos: ["loges", "creation-rider", "admin", "president", "dispatch-run"],
-  lieux: ROLES,
-  reglages: ROLES,
+  lieux: HORS_MEDIA,
+  reglages: HORS_MEDIA,
   journal: ["admin"]
 };
 
@@ -207,16 +208,61 @@ describe("Cas particuliers", () => {
     await assertFails(updateDoc(doc(db, "riders", "a1"), { produits: [], commentaire: "x" }));
   });
 
-  it("media : lit les artistes mais jamais les contacts", async () => {
+  it("media : ne lit aucune collection Firestore (il passe par l'action « arrivees » de l'API)", async () => {
     const db = connecte(["media"]);
-    await assertSucceeds(getDoc(doc(db, "artistes", "a1")));
-    await assertFails(getDoc(doc(db, "contacts", "a1")));
+    for (const chemin_ of Object.keys(SEED)) {
+      await assertFails(getDoc(doc(db, ...chemin(chemin_))));
+    }
   });
 
-  it("journal : ajout possible pour tout rôle, lecture admin seulement", async () => {
-    const db = connecte(["media"]);
-    await assertSucceeds(addDoc(collection(db, "journal"), { texte: "connexion" }));
-    await assertFails(updateDoc(doc(db, "journal", "j1"), { texte: "modifié" }));
+  it("media cumulé avec un autre rôle : les droits de l'autre rôle s'appliquent", async () => {
+    const db = connecte(["media", "loges"]);
+    await assertSucceeds(getDoc(doc(db, "artistes", "a1")));
+    await assertSucceeds(getDoc(doc(db, "lieux", "l1")));
+  });
+
+  it("journal : aucun client n'y écrit (même admin), lecture admin seulement", async () => {
+    for (const role of ROLES) {
+      const db = connecte([role]);
+      await assertFails(addDoc(collection(db, "journal"), { texte: "connexion" }));
+      await assertFails(setDoc(doc(db, "journal", "j1"), { texte: "modifié" }));
+      await assertFails(updateDoc(doc(db, "journal", "j1"), { texte: "modifié" }));
+    }
+  });
+
+  it("runner : statut inconnu, « Run annulé » ou statut libre refusés", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "Fait" }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "Run annulé" }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "<img src=x onerror=alert(1)>" }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: 3 }));
+  });
+
+  it("runner : ne peut pas signer un statut au nom d'un autre runner", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", statutMajPar: "Runner 2" }));
+    await assertSucceeds(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", statutMajPar: "Runner 1" }));
+  });
+
+  it("runner : types des indicateurs contrôlés", async () => {
+    const db = connecte(["runner"], "Runner 1");
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", aSynchroniserSheet: "oui" }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", statutAuto: "x" }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", statutAvant: "n'importe quoi" }));
+    await assertFails(updateDoc(doc(db, "runs", "r1"), { statut: "En Route", statutMajLe: "x".repeat(41) }));
+  });
+
+  it("runner : ne rouvre pas un run annulé par le dispatch", async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), "runs", "r3"), { runner: "Runner 1", statut: "Run annulé" });
+    });
+    const db = connecte(["runner"], "Runner 1");
+    await assertFails(updateDoc(doc(db, "runs", "r3"), { statut: "En Route" }));
+  });
+
+  it("cuisine : ne peut ni ajouter ni retirer un produit d'un rider", async () => {
+    const db = connecte(["cuisine"]);
+    await assertFails(updateDoc(doc(db, "riders", "a1"), { produits: [{ nom: "Eau", prepare: true }, { nom: "Vin", prepare: true }] }));
   });
 
   it("plusieurs rôles : les droits s'additionnent", async () => {

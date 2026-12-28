@@ -107,6 +107,10 @@ function dispChangerStatut_(req, runnerAutorise) {
 
     const avant = dispLireLigne_(lignes[0]);
     if (runnerAutorise && avant.runner !== runnerAutorise) return { ok: false, message: "Ce run n'est plus attribué à toi." };
+    // Même règle que firestore.rules : un runner n'annule pas un run et ne rouvre pas un run annulé (c'est le dispatch).
+    if (runnerAutorise && (req.statut === DISP_CFG.STATUT_ANNULE || avant.statut === DISP_CFG.STATUT_ANNULE)) {
+      return { ok: false, message: "Seul le dispatch annule ou rouvre un run." };
+    }
     if (avant.statut === req.statut) return { ok: true };
 
     lignes.forEach(l => l.sheet.getRange(l.row, DISP_CFG.FICHE.STATUT).setValue(req.statut));

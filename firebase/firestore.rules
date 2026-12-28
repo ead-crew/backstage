@@ -16,15 +16,33 @@ service cloud.firestore {
     function aUn(liste) {
       return connecte() && request.auth.token.roles.hasAny(liste);
     }
+    // Média : il ne voit que les arrivées (action « arrivees » de l'API) et reçoit les notifications d'arrivée.
+    // Aucune lecture Firestore pour lui, pas même les référentiels : « horsMedia » = un rôle autre que media.
+    function horsMedia() {
+      return aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges', 'cuisine', 'runner']);
+    }
     // Runner : seulement ses propres runs (le nom du runner est dans le jeton, et le rôle runner est exigé).
     function monRun() {
       return aUn(['runner']) && 'runner' in request.auth.token && request.auth.token.runner != ''
         && resource.data.runner == request.auth.token.runner;
     }
 
+    function statutRunnerValide() {
+      let champs = request.resource.data.diff(resource.data).affectedKeys();
+      let d = request.resource.data;
+      return champs.hasOnly(['statut', 'statutMajPar', 'statutMajLe', 'aSynchroniserSheet', 'statutAuto', 'statutAvant'])
+        && resource.data.statut != 'Run annulé'
+        && (!('statut' in champs) || d.statut in ['A faire', 'En Route', 'Artiste OK', 'Terminé'])
+        && (!('statutMajPar' in champs) || d.statutMajPar == request.auth.token.runner)
+        && (!('statutMajLe' in champs) || (d.statutMajLe is string && d.statutMajLe.size() <= 40))
+        && (!('aSynchroniserSheet' in champs) || d.aSynchroniserSheet is bool)
+        && (!('statutAuto' in champs) || d.statutAuto is bool)
+        && (!('statutAvant' in champs) || (d.statutAvant is string && d.statutAvant in ['', 'A faire', 'En Route', 'Artiste OK', 'Terminé']));
+    }
+
     // ----- Artistes (fiche sans contacts) -----
     match /artistes/{id} {
-      allow read: if aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges', 'cuisine', 'media']);
+      allow read: if aUn(['president', 'creation-rider', 'admin', 'dispatch-run', 'loges', 'cuisine']);
       allow create, update: if aUn(['president', 'creation-rider', 'admin']);
       // Loges : seul le statut de la loge (horodaté) se modifie depuis le terrain.
       allow update: if aUn(['loges']) && request.resource.data.diff(resource.data).affectedKeys()
@@ -43,9 +61,11 @@ service cloud.firestore {
     match /riders/{id} {
       allow read: if aUn(['loges', 'creation-rider', 'president', 'admin', 'cuisine']);
       allow write: if aUn(['loges', 'creation-rider', 'president', 'admin']);
-      // Cuisine : seule la case « préparé » (dans les produits) est commune avec les loges.
+      // Cuisine : seule la case « préparé » (dans les produits) est commune avec les loges. Les règles ne savent pas
+      // comparer produit par produit : on interdit au moins d'ajouter ou de retirer un produit.
       allow update: if aUn(['cuisine']) && request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['produits']);
+        .hasOnly(['produits'])
+        && request.resource.data.produits.size() == resource.data.produits.size();
     }
 
     // ----- Runs -----
@@ -54,8 +74,9 @@ service cloud.firestore {
       allow create, update: if aUn(['dispatch-run', 'creation-rider', 'admin']);
       // Runner : changer le statut de son propre run, rien d'autre. Le marqueur « aSynchroniserSheet » demande
       // à Apps Script de reporter le statut dans la fiche (Sync_Serveur.gs).
-      allow update: if aUn(['runner']) && monRun() && request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['statut', 'statutMajPar', 'statutMajLe', 'aSynchroniserSheet', 'statutAuto', 'statutAvant']);
+      // Les valeurs sont contrôlées : statut connu (jamais « Run annulé », réservé au dispatch, et un run annulé ne se
+      // rouvre pas), auteur = son propre nom de runner, indicateurs du bon type.
+      allow update: if aUn(['runner']) && monRun() && statutRunnerValide();
       allow delete: if aUn(['admin']);
     }
 
@@ -67,7 +88,7 @@ service cloud.firestore {
 
     // ----- Lieux et runners (référentiels) -----
     match /lieux/{id} {
-      allow read: if connecte();
+      allow read: if horsMedia();
       allow write: if aUn(['admin']);
     }
     match /runners/{id} {
@@ -88,13 +109,14 @@ service cloud.firestore {
 
     // ----- Réglages (dont le mode secours reste hors Firestore) -----
     match /reglages/{id} {
-      allow read: if connecte();
+      allow read: if horsMedia();
       allow write: if aUn(['admin']);
     }
 
-    // ----- Journal : ajout seulement, lecture admin -----
+    // ----- Journal : écrit seulement par Apps Script (compte de service, hors règles), lecture admin -----
+    // Aucun client ne peut y écrire : sinon un seul compte pourrait épuiser le quota d'écritures du jour.
     match /journal/{id} {
-      allow create: if connecte();
+      allow create, update, delete: if false;
       allow read: if aUn(['admin']);
     }
 

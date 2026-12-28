@@ -92,8 +92,8 @@ const Guide = (() => {
   // Safari iOS 26 (barre compacte) : barre d'adresse en bas, bouton ••• à droite.
   function barreCompacte() {
     return svg(110, lignesPage(14) + `<rect x="10" y="70" width="180" height="32" rx="16" fill="#fff" stroke="#d0d4da"/>` +
-      txt(90, 90, location.hostname, { a: "middle", c: "#656d76" }) + txt(30, 91, "☰", { c: "#57606a", t: 11 }) +
-      [168, 176, 184].map(x => `<circle cx="${x - 4}" cy="86" r="1.8" fill="#1f2328"/>`).join("") + halo(156, 72, 32, 28, 14));
+      txt(100, 90, location.hostname, { a: "middle", c: "#656d76" }) + trait("M24 80h12M24 86h12M24 92h12", "#1f2328") +
+      halo(14, 72, 32, 28, 14));
   }
   // Barre du haut (Chrome, Firefox) : menu ⋮ à droite.
   function barreHaut() {
@@ -149,7 +149,7 @@ const Guide = (() => {
       return [
         { t: p.appareil === "iPad"
             ? "Touche le bouton <b>Partager</b> (carré avec une flèche vers le haut), en haut à droite de Safari."
-            : "Dans Safari, touche le bouton <b>•••</b> à droite de la barre d'adresse (sur iOS 27 : le bouton <b>☰</b> à gauche de l'adresse). <i>Si tu vois déjà le bouton Partager (carré avec une flèche vers le haut), touche-le et passe à l'étape 3.</i>",
+            : "Dans Safari, touche le <b>bouton à trois petits traits</b> (« Menu de la page »), juste à gauche de l'adresse du site. <i>Sur iOS 26, c'est plutôt <b>•••</b>, à droite de l'adresse. Si tu vois déjà le bouton Partager (carré avec une flèche vers le haut), touche-le et passe à l'étape 3.</i>",
           img: p.appareil === "iPad" ? "" : barreCompacte() },
         { t: "Dans le menu, touche <b>Partager</b>.", img: p.appareil === "iPad" ? "" : menu(["Nouvel onglet", "Partager", "Rechercher dans la page", "Afficher la version pour ordinateur"], 1) },
         { t: "Fais défiler la liste et touche <b>Sur l'écran d'accueil</b>. <i>Si tu ne le vois pas : touche « Afficher plus » (ou « View More »), ou descends tout en bas de la liste, « Modifier les actions », puis ajoute-le.</i>", img: menu(["Copier", "Ajouter aux favoris", "Sur l'écran d'accueil", "Rechercher dans la page"], 2, { x: 10, w: 180, icones: true }) },

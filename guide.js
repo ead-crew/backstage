@@ -89,6 +89,12 @@ const Guide = (() => {
       `<rect x="127" y="82" width="14" height="16" rx="2" fill="none" stroke="#57606a" stroke-width="2"/>` +
       trait("M164 82h22M164 90h22M164 98h22", "#1f2328") + halo(155, 71, 38, 36, 12));
   }
+  // Safari iOS 26 (barre compacte) : barre d'adresse en bas, bouton ••• à droite.
+  function barreCompacte() {
+    return svg(110, lignesPage(14) + `<rect x="10" y="70" width="180" height="32" rx="16" fill="#fff" stroke="#d0d4da"/>` +
+      txt(90, 90, location.hostname, { a: "middle", c: "#656d76" }) + txt(30, 91, "☰", { c: "#57606a", t: 11 }) +
+      [168, 176, 184].map(x => `<circle cx="${x - 4}" cy="86" r="1.8" fill="#1f2328"/>`).join("") + halo(156, 72, 32, 28, 14));
+  }
   // Barre du haut (Chrome, Firefox) : menu ⋮ à droite.
   function barreHaut() {
     return svg(84, `<rect width="200" height="40" fill="#fff"/><rect y="40" width="200" height="1" fill="#d0d4da"/>` +
@@ -122,10 +128,12 @@ const Guide = (() => {
     return svg(h, `<rect x="12" y="8" width="176" height="${h - 16}" rx="12" fill="#fff"/>` + t + b, "#b9c0cc");
   }
   function ajouterIOS() {
-    return svg(96, lignesPage(4) + `<rect x="8" y="10" width="184" height="80" rx="12" fill="#fff" stroke="#d0d4da"/>` +
+    return svg(128, lignesPage(4) + `<rect x="8" y="10" width="184" height="112" rx="12" fill="#fff" stroke="#d0d4da"/>` +
       txt(20, 30, "Annuler", { c: BLEU }) + txt(100, 30, "Sur l'écran d'accueil", { a: "middle", g: true, t: 8.5 }) + txt(180, 30, "Ajouter", { a: "end", g: true, c: BLEU }) + halo(142, 17, 44, 19, 9) +
-      `<rect x="20" y="46" width="30" height="30" rx="8" fill="#1f2328"/>` + `<text x="35" y="67" font-size="16" text-anchor="middle">🚐</text>` +
-      `<rect x="58" y="48" width="122" height="26" rx="6" fill="#eef0f3"/>` + txt(66, 65, "EAD Backstage"));
+      `<rect x="20" y="42" width="30" height="30" rx="8" fill="#1f2328"/>` + `<text x="35" y="63" font-size="16" text-anchor="middle">🚐</text>` +
+      `<rect x="58" y="44" width="122" height="26" rx="6" fill="#eef0f3"/>` + txt(66, 61, "EAD Backstage") +
+      `<rect x="16" y="82" width="168" height="1" fill="#eceef1"/>` + txt(20, 103, "Ouvrir comme app web", { t: 8.5 }) +
+      `<rect x="146" y="92" width="34" height="18" rx="9" fill="#34c759"/><circle cx="171" cy="101" r="7" fill="#fff"/>`);
   }
   function iconeAppli() {
     const gris = [0, 2, 3].map(i => `<rect x="${18 + i * 44}" y="14" width="30" height="30" rx="8" fill="#ffffff" fill-opacity=".55"/>`).join("");
@@ -139,9 +147,13 @@ const Guide = (() => {
   function sousEtapesInstall(p) {
     if (p.os === "ios") {
       return [
-        { t: p.appareil === "iPad" ? "Touche le bouton <b>Partager</b> (carré avec une flèche vers le haut), en haut à droite de Safari." : "Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut), en bas de l'écran.", img: p.appareil === "iPad" ? "" : barreBas("share") },
-        { t: "Fais défiler la liste et choisis <b>Sur l'écran d'accueil</b>.", img: menu(["Copier", "Ajouter aux favoris", "Sur l'écran d'accueil", "Rechercher dans la page"], 2, { x: 10, w: 180, icones: true }) },
-        { t: "Touche <b>Ajouter</b>, en haut à droite.", img: ajouterIOS() },
+        { t: p.appareil === "iPad"
+            ? "Touche le bouton <b>Partager</b> (carré avec une flèche vers le haut), en haut à droite de Safari."
+            : "Dans Safari, touche le bouton <b>•••</b> à droite de la barre d'adresse (sur iOS 27 : le bouton <b>☰</b> à gauche de l'adresse). <i>Si tu vois déjà le bouton Partager (carré avec une flèche vers le haut), touche-le et passe à l'étape 3.</i>",
+          img: p.appareil === "iPad" ? "" : barreCompacte() },
+        { t: "Dans le menu, touche <b>Partager</b>.", img: p.appareil === "iPad" ? "" : menu(["Nouvel onglet", "Partager", "Rechercher dans la page", "Afficher la version pour ordinateur"], 1) },
+        { t: "Fais défiler la liste et touche <b>Sur l'écran d'accueil</b>. <i>Si tu ne le vois pas : touche « Afficher plus » (ou « View More »), ou descends tout en bas de la liste, « Modifier les actions », puis ajoute-le.</i>", img: menu(["Copier", "Ajouter aux favoris", "Sur l'écran d'accueil", "Rechercher dans la page"], 2, { x: 10, w: 180, icones: true }) },
+        { t: "Vérifie que <b>Ouvrir comme app web</b> est activé, puis touche <b>Ajouter</b>, en haut à droite.", img: ajouterIOS() },
         { t: "Ferme Safari et <b>ouvre l'appli depuis sa nouvelle icône</b>. Tu devras te reconnecter une fois (même identifiant, même code) ; ce guide reviendra pour finir les réglages.", img: iconeAppli() }
       ];
     }

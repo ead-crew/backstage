@@ -549,9 +549,9 @@ const Bureau = (() => {
     return `<div class="l-tete"><button class="l-retour" data-b-retour>‹</button><span class="l-avatar grand">${esc(initiales(a.nom))}</span>
         <div><h2>${esc(a.nom)} ${drapeau(a.pays)}</h2><div class="info">${esc([a.jourShow, a.stage, a.show].filter(Boolean).join(" · "))}</div></div></div>
       <details class="bloc b-details"><summary>ℹ️ Infos de l'artiste${lecture ? " (lecture seule)" : ""}</summary>${lecture ? htmlInfosLecture(a) : htmlFormArtiste(a, false)}</details>
-      ${!S.secours && aRole("president", "creation-rider", "admin") ? FdrEquipe.bloc(a.id) : ""}
       <details class="bloc b-details" data-replie="rider" ${S.replies.rider ? "" : "open"}><summary class="b-bloc-titre"><b>🍽️ Rider</b><span id="b-rider-compte" class="b-info"></span></summary><div id="b-rider"></div></details>
-      ${S.secours ? "" : `<details class="bloc b-details" data-replie="runs" ${S.replies.runs ? "" : "open"}><summary class="b-bloc-titre"><b>🚐 Runs</b>${aRole("dispatch-run", "creation-rider", "admin") ? `<button class="bouton" data-b-run>➕ Run</button>` : ""}</summary><div id="b-runs">${htmlRuns(a)}</div></details>`}`;
+      ${S.secours ? "" : `<details class="bloc b-details" data-replie="runs" ${S.replies.runs ? "" : "open"}><summary class="b-bloc-titre"><b>🚐 Runs</b>${aRole("dispatch-run", "creation-rider", "admin") ? `<button class="bouton" data-b-run>➕ Run</button>` : ""}</summary><div id="b-runs">${htmlRuns(a)}</div></details>`}
+      ${!S.secours && aRole("president", "creation-rider", "admin") ? FdrEquipe.bloc(a.id) : ""}`;
   }
 
   function htmlInfosLecture(a) {

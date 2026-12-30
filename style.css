@@ -547,3 +547,9 @@ body.gd-ouvert { overflow: hidden; }
   #impression td.case { width: 8mm; text-align: center; font-size: 14pt; }
   @page { size: A4 landscape; margin: 10mm; }
 }
+
+/* FDR artiste (fdr_equipe.js) */
+#fdr-modal { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 14px; }
+#fdr-modal .fdr-boite { background: #fff; color: #1f2328; border-radius: 12px; padding: 16px; width: 100%; max-width: 520px; max-height: 90vh; overflow: auto; }
+#fdr-modal textarea { width: 100%; box-sizing: border-box; }
+#fdr-modal .bouton { display: inline-block; margin: 6px 8px 6px 0; text-decoration: none; }

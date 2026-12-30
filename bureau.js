@@ -247,6 +247,7 @@ const Bureau = (() => {
     S.groupe = S.ficheGroupe = null;
     S.page = S.cle = "";
     S.fiche = null;
+    FdrEquipe.fermer();
     S.rider = S.contact = S.signales = S.comptes = null;
     S.artistes = S.todos = S.inventaire = S.riders = null;
     S.erreur = "";
@@ -284,7 +285,7 @@ const Bureau = (() => {
     const corps = $b("#b-corps");
     if (!corps) return;
     signaler(S.erreur);
-    if (S.page === "accueil") corps.innerHTML = htmlAccueil();
+    if (S.page === "accueil") corps.innerHTML = htmlAccueil() + (!S.secours && aRole("president", "creation-rider", "admin") ? FdrEquipe.accueil() : "");
     else if (S.page === "artistes" && ordi()) {
       // Vue ordinateur : liste à gauche, fiche à droite (la liste garde sa position de défilement).
       const l = $b("#b-liste"), defil = l ? l.scrollTop : 0;
@@ -428,6 +429,7 @@ const Bureau = (() => {
         if (!S.rider && S.fiche === id && !S.riderImporte[id]) importerRiderDepuisFiche(id);
         majRider();
       });
+      if (aRole("president", "creation-rider", "admin")) FdrEquipe.charger(id);
       if (aRole("president", "creation-rider", "admin")) ecoute(g, db => db.collection("contacts").where(firebase.firestore.FieldPath.documentId(), "==", id), docs => { S.contact = docs[0] || {}; remplirContact(); });
     }
     dessiner();
@@ -547,6 +549,7 @@ const Bureau = (() => {
     return `<div class="l-tete"><button class="l-retour" data-b-retour>‹</button><span class="l-avatar grand">${esc(initiales(a.nom))}</span>
         <div><h2>${esc(a.nom)} ${drapeau(a.pays)}</h2><div class="info">${esc([a.jourShow, a.stage, a.show].filter(Boolean).join(" · "))}</div></div></div>
       <details class="bloc b-details"><summary>ℹ️ Infos de l'artiste${lecture ? " (lecture seule)" : ""}</summary>${lecture ? htmlInfosLecture(a) : htmlFormArtiste(a, false)}</details>
+      ${!S.secours && aRole("president", "creation-rider", "admin") ? FdrEquipe.bloc(a.id) : ""}
       <details class="bloc b-details" data-replie="rider" ${S.replies.rider ? "" : "open"}><summary class="b-bloc-titre"><b>🍽️ Rider</b><span id="b-rider-compte" class="b-info"></span></summary><div id="b-rider"></div></details>
       ${S.secours ? "" : `<details class="bloc b-details" data-replie="runs" ${S.replies.runs ? "" : "open"}><summary class="b-bloc-titre"><b>🚐 Runs</b>${aRole("dispatch-run", "creation-rider", "admin") ? `<button class="bouton" data-b-run>➕ Run</button>` : ""}</summary><div id="b-runs">${htmlRuns(a)}</div></details>`}`;
   }
@@ -904,7 +907,7 @@ const Bureau = (() => {
     if (!e.length) cols = [0, 3];
     const titre = i => i === 0 ? (e[0] || "Catégorie") : i === 3 ? (e[3] || "Produit") : e[i];
     const lignes = liste.slice(0, MAX).map(p => `<tr class="${p.archive ? "archive" : ""}">${cols.map(i => `<td${i === 3 ? ` class="nom"` : ""} data-inv-id="${esc(p.id)}" data-inv-col="${i}" title="Double-clic pour modifier">${esc(valeur(p, i))}</td>`).join("")}
-      <td class="actions"><button class="b-icone" data-b-produit-modifier="${esc(p.id)}" title="Modifier" aria-label="Modifier">✏️</button>
+      <td class="actions">${p.cat === "REPAS" ? `<select data-b-service="${esc(p.id)}" title="Proposé dans la FDR artiste">${[["", "FDR : non"], ["entree", "Entrée"], ["plat", "Plat"], ["dessert", "Dessert"]].map(o => `<option value="${o[0]}"${(p.fdrService || "") === o[0] ? " selected" : ""}>${o[1]}</option>`).join("")}</select>` : ""}<button class="b-icone" data-b-produit-modifier="${esc(p.id)}" title="Modifier" aria-label="Modifier">✏️</button>
         <button class="b-icone" data-b-archiver="${esc(p.id)}" title="${p.archive ? "Restaurer" : "Archiver"}" aria-label="${p.archive ? "Restaurer" : "Archiver"}">${p.archive ? "♻️" : "🗄️"}</button></td></tr>`).join("");
     return `<div class="b-tableau"><table class="b-table"><thead><tr>${cols.map(i => `<th>${esc(titre(i))}</th>`).join("")}<th></th></tr></thead><tbody>${lignes}</tbody></table></div>` +
       (liste.length > MAX ? `<div class="b-info">${liste.length - MAX} produits de plus : affine la recherche.</div>` : "");
@@ -1405,6 +1408,10 @@ const Bureau = (() => {
 
   function saisie(e) {
     const el = e.target;
+    if (el.dataset && el.dataset.bService !== undefined) {
+      if (e.type === "change") Donnees.mettreAJour("inventaire/" + el.dataset.bService, { fdrService: el.value }).catch(err => App.toast("Refusé : " + err.message, true));
+      return;
+    }
     if (el.dataset && (el.dataset.bImmatPlaque !== undefined || el.dataset.bImmatType !== undefined)) recalculerImmat();
     else if ((el.dataset && (el.dataset.bLangue !== undefined || el.dataset.bLangueAutre !== undefined)) || el.id === "b-langue-autre") recalculerLangues();
     else if (el.id === "b-recherche") {

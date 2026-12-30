@@ -1,11 +1,11 @@
 // Service worker : appli utilisable avec un réseau faible + réception des notifications Firebase.
 importScripts("config.js");
 
-const CACHE = "ead-backstage-v43";
+const CACHE = "ead-backstage-v44";
 // Fonds de carte déjà vus : cache à part (il survit aux mises à jour de l'appli), borné pour ne pas remplir le téléphone.
 const CACHE_TUILES = "ead-tuiles";
 const TUILES_MAX = 600;
-const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "donnees.js", "dispatch.js", "loges.js", "carte.js", "bureau.js", "terrain.js", "guide.js", "manifest.webmanifest",
+const FICHIERS = ["./", "index.html", "style.css", "config.js", "app.js", "donnees.js", "dispatch.js", "loges.js", "carte.js", "bureau.js", "fdr_equipe.js", "fdr.html", "fdr.js", "fdr.css", "terrain.js", "guide.js", "manifest.webmanifest",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "vendor/leaflet/images/layers.png", "vendor/leaflet/images/layers-2x.png",
   "vendor/leaflet/images/marker-icon.png", "vendor/leaflet/images/marker-icon-2x.png", "vendor/leaflet/images/marker-shadow.png",
   // SDK Firebase hébergés (plus de dépendance à gstatic : l'appli démarre hors ligne dès la première visite)

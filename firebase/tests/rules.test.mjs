@@ -109,6 +109,13 @@ describe("Refus par défaut", () => {
     await assertFails(setDoc(doc(db, "secret", "x"), { a: 1 }));
   });
 
+  it("les FDR des artistes ne sont accessibles à aucun client, même admin", async () => {
+    const db = connecte(["admin"]);
+    await assertFails(getDoc(doc(db, "fdr", "a1")));
+    await assertFails(setDoc(doc(db, "fdr", "a1"), { a: 1 }));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "fdr", "a1")));
+  });
+
   it("un jeton sans rôle est refusé partout", async () => {
     const db = connecte([]);
     await assertFails(getDoc(doc(db, "artistes", "a1")));

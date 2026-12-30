@@ -13,3 +13,6 @@ captures/
 # Archive d'installation de Leaflet (seul vendor/leaflet/ est utilisé)
 vendor/package/
 vendor/*.tgz
+
+# Scripts locaux de travail
+.agent-scripts/

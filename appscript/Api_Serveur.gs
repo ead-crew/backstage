@@ -40,7 +40,8 @@ function apiLimiteAtteinte_(jeton) {
 // renommages d'inventaire et exports de données personnelles. L'action est notée à la demande, même si elle est refusée ensuite
 // (le détail du refus n'est pas dans le journal). Les statuts de runs et le mode secours ont déjà leur propre journal.
 const API_ACTIONS_AUDIT = ["compteEnregistrer", "compteNouveauCode", "sessionsRevoquer", "artisteEnregistrer", "inventaireImporter",
-  "inventaireRenommer", "exportFdr", "exportRiders", "exportRepas", "exportImmat", "exportCommande", "recapFdr", "texteRuns"];
+  "inventaireRenommer", "exportFdr", "exportRiders", "exportRepas", "exportImmat", "exportCommande", "recapFdr", "texteRuns",
+  "fdrEquipeAcces", "fdrEquipeRevoquer", "fdrEquipeSession", "fdrEquipeEffacer"];
 
 function apiAuditer_(user, action, p) {
   if (API_ACTIONS_AUDIT.indexOf(action) === -1) return;
@@ -62,6 +63,16 @@ function apiRouter_(req) {
   try {
     if (req.action === "connexion") return apiConnexion_(p.nom, p.code, p.appareil);
     if (req.action === "connexionLien") return apiConnexionLien_(p.lien, p.appareil);
+
+    // Page FDR des artistes (Fdr_Serveur.gs) : sessions à part, sans compte. Traitées avant le contrôle des comptes.
+    if (req.action === "fdrOuvrir") return fdrOuvrir_(p);
+    if (req.action === "fdrLire") return fdrAvecSession_(req, false, fdrContenuPage_);
+    if (req.action === "fdrEnregistrer") return fdrAvecSession_(req, true, fdrEnregistrer_);
+    if (req.action === "fdrEnvoyer") return fdrAvecSession_(req, true, fdrEnvoyer_);
+    if (req.action === "fdrFichierAjouter") return fdrAvecSession_(req, true, fdrFichierAjouter_);
+    if (req.action === "fdrFichierSupprimer") return fdrAvecSession_(req, true, fdrFichierSupprimer_);
+    if (req.action === "fdrFichierLire") return fdrAvecSession_(req, false, fdrFichierLire_);
+    if (req.action === "fdrWord") return fdrAvecSession_(req, false, fdrWord_);
 
     const user = apiUtilisateurDuJeton_(req.token);
     if (!user) return { ok: false, auth: false, message: "Session expirée, reconnecte-toi." };
@@ -197,6 +208,21 @@ function apiRouter_(req) {
         return peut("timeline") ? terTimeline_() : refus;
       case "arrivees":
         return peut("arrivees") ? terArrivees_() : refus;
+      // FDR artiste, côté équipe
+      case "fdrEquipeStatut":
+        return peut("fdrGestion") ? fdrEquipeStatut_(p) : refus;
+      case "fdrEquipeResume":
+        return peut("fdrGestion") ? fdrEquipeResume_() : refus;
+      case "fdrEquipeAcces":
+        return peut("fdrGestion") ? fdrEquipeAcces_(p) : refus;
+      case "fdrEquipeRevoquer":
+        return peut("fdrGestion") ? fdrEquipeRevoquer_(p) : refus;
+      case "fdrEquipeLimite":
+        return peut("fdrGestion") ? fdrEquipeLimite_(p) : refus;
+      case "fdrEquipeSession":
+        return peut("fdrGestion") ? fdrEquipeSession_(user, p) : refus;
+      case "fdrEquipeEffacer":
+        return peut("fdrGestion") ? fdrEquipeEffacer_(p) : refus;
       case "synchroRun":
         // Écrit tout de suite un run modifié dans l'appli vers sa fiche (Sync_Serveur.gs).
         return syncRunApi_(p.key, user, peut("statut") || peut("runsEdition"));

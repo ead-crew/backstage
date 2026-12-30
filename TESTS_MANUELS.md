@@ -115,3 +115,13 @@ Ordinateur, classeur 2026 (copie de test).
 - [ ] Après un refus : message d'aide avec le chemin des réglages du téléphone ; au retour dans l'appli l'état se revérifie (ou bouton « revérifier »).
 - [ ] Déconnexion pendant que le guide est ouvert : le guide se ferme.
 - [ ] Ordinateur : pas d'ouverture automatique ; ouvrable depuis Moi.
+
+## FDR en ligne (artiste fictif, sur une copie du classeur)
+1. Inventaire : mettre 2 ou 3 produits REPAS sur Entrée / Plat / Dessert.
+2. Fiche artiste sans soundcheck : « Créer l'accès », envoyer le lien et le code.
+3. En navigation privée : ouvrir le lien, saisir un mauvais code puis le bon.
+4. Vérifier que le champ « temps de soundcheck » est là, remplir des sections, recharger : les réponses restent.
+5. Joindre un PDF et une photo, télécharger PDF et Word, basculer en anglais, valider.
+6. Côté équipe : statut « Validée », nouveautés, soundcheck demandé, documents ; saisir un soundcheck dans la fiche, le champ disparaît côté artiste.
+7. Date limite passée : lecture seule. « Révoquer » : l'ancien lien ne marche plus.
+8. Compte loges ou cuisine : pas de bloc FDR.

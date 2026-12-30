@@ -16,7 +16,7 @@ const serveur = new Set([
   ...srcServeur.matchAll(/case\s+"(\w+)"\s*:/g),
   ...srcServeur.matchAll(/req\.action\s*===\s*"(\w+)"/g)
 ].map(m => m[1]));
-const FICHIERS_CLIENT = ["app.js", "bureau.js", "dispatch.js", "loges.js", "carte.js", "terrain.js"];
+const FICHIERS_CLIENT = ["app.js", "bureau.js", "dispatch.js", "loges.js", "carte.js", "terrain.js", "fdr.js", "fdr_equipe.js"];
 
 describe("actions API appli <-> serveur", () => {
   it("le routeur serveur est bien lu", () => {

@@ -26,6 +26,8 @@ const API_CAPACITES = {
   artistesEdition: ["president", "creation-rider", "admin"],
   inventaire: ["creation-rider", "admin"],
   comptes: ["admin"],
+  // FDR en ligne des artistes : accès, suivi, saisie à leur place, effacement.
+  fdrGestion: ["president", "creation-rider", "admin"],
   vueDispatch: ["dispatch-run", "admin"],
   vueLoges: ["loges", "cuisine", "president", "creation-rider", "admin"],
   // Artistes arrivés, sans contact ni téléphone (Api_Terrain.gs)

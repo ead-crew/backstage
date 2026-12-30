@@ -101,3 +101,9 @@ Avant tout commit (ou ajout de fichier) dans `appscript/`, faire un **audit de c
 
 ## Règles à respecter dans les chats
 - Parle moi en francais
+
+## FDR artiste en ligne
+- `fdr.html` / `fdr.js` / `fdr.css` : page des artistes, coquille sans données ; `fdr_equipe.js` : côté équipe.
+- `appscript/Fdr_Champs.gs` (formulaire et validation), `Fdr_Serveur.gs` (accès, données, fichiers), `Fdr_Exports.gs` (Word).
+- Sessions artistes séparées des comptes ; collection `fdr/` interdite à tout client Firestore ; ne renvoyer à l'artiste que la liste blanche de `fdrFestival_`.
+- Tests : `npm run test:fdr` et `npm run test:actions` (dans `firebase/`).

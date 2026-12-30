@@ -317,3 +317,11 @@ Reporté au lot 2 : remplacement des `key` / `etag` / `sheet` dans `dispatch.js`
 - [ ] [FRONT] Améliorations accessibilité (contrastes, tailles cibles, libellés boutons).
 
 - [x] [LOT5] Notifications : alerte d'arrivée unique à 1 km (loges, cuisine, media, dispatch-run, admin), secours sans GPS (bouton « J'arrive » + alerte « arrivée estimée vers HH:MM » via piRappels), rappel runner 17 à 12 min avant, annulation vers runner + admin, plus aucune notification de statut pour le dispatch, début réglable par l'admin (défaut vendredi 23/07/2027 12 h, écran Moi), bouton admin « Partager dans le groupe » (wa.me prérempli). À republier : nouvelle version du déploiement Apps Script.
+
+## FDR artiste en ligne (30/12/2026, code fait, à publier et tester)
+- [x] Page `fdr.html` (FR/EN) : lien personnel + code, 10 sections, repas par quantités, documents joints, PDF à remplir, Word.
+- [x] Temps de soundcheck demandé à l'artiste seulement si la fiche n'a pas d'horaire.
+- [x] Suivi équipe : bloc « FDR en ligne » de la fiche artiste et résumé sur l'accueil (président, creation-rider, admin).
+- [x] Décision : la FDR reste séparée (aucun report dans riders, runs ou fiches) ; conservation avec effacement à la demande.
+- [ ] Publier sur Apps Script et GitHub Pages, classer les produits REPAS, passer `TESTS_MANUELS.md` (FDR en ligne).
+- [ ] La date limite par défaut est le 01/07/2027 (`FDR_CFG.LIMITE_DEFAUT`), réglable par artiste.
